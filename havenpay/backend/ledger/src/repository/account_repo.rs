@@ -69,18 +69,18 @@ impl TryFrom<AccountRow> for Account {
 #[async_trait]
 impl AccountRepository for PgAccountRepository {
     async fn create(&self, account: &Account) -> Result<(), LedgerRepositoryError> {
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO accounts (id, code, name, type, currency, created_at)
             VALUES ($1, $2, $3, $4, $5, $6)
             "#,
-            account.id.0,
-            account.code,
-            account.name,
-            account.account_type.as_str(),
-            account.currency,
-            account.created_at,
         )
+        .bind(account.id.0)
+        .bind(&account.code)
+        .bind(&account.name)
+        .bind(account.account_type.as_str())
+        .bind(&account.currency)
+        .bind(account.created_at)
         .execute(&self.pool)
         .await
         .map_err(|e| match e {
@@ -94,15 +94,14 @@ impl AccountRepository for PgAccountRepository {
     }
 
     async fn find_by_id(&self, id: AccountId) -> Result<Account, LedgerRepositoryError> {
-        let row = sqlx::query_as!(
-            AccountRow,
+        let row = sqlx::query_as::<_, AccountRow>(
             r#"
             SELECT id, code, name, type as account_type, currency, created_at
             FROM accounts
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(LedgerRepositoryError::NotFound)?;
@@ -111,15 +110,14 @@ impl AccountRepository for PgAccountRepository {
     }
 
     async fn find_by_code(&self, code: &str) -> Result<Account, LedgerRepositoryError> {
-        let row = sqlx::query_as!(
-            AccountRow,
+        let row = sqlx::query_as::<_, AccountRow>(
             r#"
             SELECT id, code, name, type as account_type, currency, created_at
             FROM accounts
             WHERE code = $1
             "#,
-            code,
         )
+        .bind(code)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(LedgerRepositoryError::NotFound)?;
@@ -128,8 +126,7 @@ impl AccountRepository for PgAccountRepository {
     }
 
     async fn list_all(&self) -> Result<Vec<Account>, LedgerRepositoryError> {
-        let rows = sqlx::query_as!(
-            AccountRow,
+        let rows = sqlx::query_as::<_, AccountRow>(
             r#"
             SELECT id, code, name, type as account_type, currency, created_at
             FROM accounts
