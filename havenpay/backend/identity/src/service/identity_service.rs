@@ -65,6 +65,7 @@ pub struct IdentityService {
     devices: Arc<dyn DeviceRepository>,
     sessions: Arc<dyn SessionRepository>,
     credentials: Option<Arc<dyn CredentialRepository>>,
+    challenges: Option<Arc<dyn crate::repository::ChallengeRepository>>,
     webauthn: Arc<WebAuthnManager>,
     audit: Option<Arc<dyn crate::audit::AuditRepository>>,
 }
@@ -81,6 +82,7 @@ impl IdentityService {
             devices,
             sessions,
             credentials: None,
+            challenges: None,
             webauthn,
             audit: None,
         }
@@ -95,6 +97,14 @@ impl IdentityService {
         self.credentials.as_ref()
     }
 
+    pub fn with_challenges(mut self, challenges: Arc<dyn crate::repository::ChallengeRepository>) -> Self {
+        self.challenges = Some(challenges);
+        self
+    }
+
+    pub fn challenges(&self) -> Option<&Arc<dyn crate::repository::ChallengeRepository>> {
+        self.challenges.as_ref()
+    }
 
     pub fn with_audit(mut self, audit: Arc<dyn crate::audit::AuditRepository>) -> Self {
         self.audit = Some(audit);
@@ -144,6 +154,12 @@ impl IdentityService {
         // Start the WebAuthn ceremony; get challenge options + state.
         let (options_json, state_json) = self.webauthn.begin_registration(user.id, dn)?;
 
+        if let Some(challenges) = &self.challenges {
+            challenges
+                .save(Some(user.id.0), "registration", &state_json, 300)
+                .await?;
+        }
+
         tracing::info!(user_id = %user.id, device_id = %device.id, "registration ceremony started");
 
         Ok(BeginRegistrationResult {
@@ -173,22 +189,33 @@ impl IdentityService {
         // SEC-02: Reject re-registration on active accounts or existing credentials
         let user = self.users.find_by_id(user_id).await?;
         if user.status != crate::domain::user::UserStatus::Pending {
-            return Err(IdentityError::User(crate::repository::user_repo::UserRepositoryError::Conflict(
+            return Err(IdentityError::Conflict(
                 "user is already active; re-registration is disallowed".to_string(),
-            )));
+            ));
         }
 
         if let Some(creds) = &self.credentials {
             let existing = creds.find_by_user_id(user_id).await.unwrap_or_default();
             if !existing.is_empty() {
-                return Err(IdentityError::User(crate::repository::user_repo::UserRepositoryError::Conflict(
+                return Err(IdentityError::Conflict(
                     "credentials already registered for this user".to_string(),
-                )));
+                ));
             }
         }
 
+        let resolved_state = if let Some(challenges) = &self.challenges {
+            challenges.consume_latest_by_user(user_id.0, "registration").await.map_err(|e| match e {
+                crate::repository::user_repo::RepositoryError::NotFound => {
+                    IdentityError::Conflict("registration challenge expired or invalid".to_string())
+                }
+                other => IdentityError::Internal(other.into()),
+            })?
+        } else {
+            state_json.to_string()
+        };
+
         // Verify the attestation and get the stored passkey.
-        let passkey_json = self.webauthn.finish_registration(state_json, response_json)?;
+        let passkey_json = self.webauthn.finish_registration(&resolved_state, response_json)?;
 
         let passkey: Passkey = serde_json::from_str(&passkey_json)
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
@@ -262,6 +289,12 @@ impl IdentityService {
 
         let (options_json, state_json) = self.webauthn.begin_authentication(passkeys)?;
 
+        if let Some(challenges) = &self.challenges {
+            challenges
+                .save(Some(user_id.0), "authentication", &state_json, 300)
+                .await?;
+        }
+
         Ok(BeginAuthenticationResult {
             options_json,
             state_json,
@@ -279,10 +312,21 @@ impl IdentityService {
         client_ip: Option<String>,
         user_agent: Option<String>,
     ) -> Result<FinishAuthenticationResult, IdentityError> {
+        let resolved_state = if let Some(challenges) = &self.challenges {
+            challenges.consume_latest_by_user(user_id.0, "authentication").await.map_err(|e| match e {
+                crate::repository::user_repo::RepositoryError::NotFound => {
+                    IdentityError::Conflict("authentication challenge expired or invalid".to_string())
+                }
+                other => IdentityError::Internal(other.into()),
+            })?
+        } else {
+            state_json.to_string()
+        };
+
         // Verify the assertion and get the updated passkey (incremented sign count).
         let updated_passkey_json =
             self.webauthn
-                .finish_authentication(state_json, response_json, stored_passkey.clone())?;
+                .finish_authentication(&resolved_state, response_json, stored_passkey.clone())?;
 
         if let Some(creds) = &self.credentials {
             let cred_id = stored_passkey.cred_id().to_string();

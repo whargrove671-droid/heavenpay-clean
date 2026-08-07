@@ -83,12 +83,15 @@ async fn main() -> anyhow::Result<()> {
 
     // Build identity service with Postgres repositories.
     let credentials_repo = Arc::new(havenpay_identity::repository::PgCredentialRepository::new(db.clone()));
+    let challenge_repo = Arc::new(havenpay_identity::repository::PgChallengeRepository::new(db.clone()));
     let identity = IdentityService::new(
         Arc::new(PgUserRepository::new(db.clone())),
         Arc::new(PgDeviceRepository::new(db.clone())),
         Arc::new(PgSessionRepository::new(db.clone())),
         webauthn,
-    ).with_credentials(credentials_repo);
+    )
+    .with_credentials(credentials_repo)
+    .with_challenges(challenge_repo);
 
     // Build ledger service with Postgres repositories.
     let ledger = LedgerService::new(

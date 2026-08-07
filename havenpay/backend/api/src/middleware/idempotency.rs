@@ -59,6 +59,11 @@ pub async fn idempotency_middleware(
 
     // Read body for hashing, then reconstruct the request.
     let (parts, req_body) = request.into_parts();
+    let user_id = parts
+        .extensions
+        .get::<crate::middleware::auth::CurrentUser>()
+        .map(|u| u.user.id.0);
+
     let body_bytes = match body::to_bytes(req_body, 1_048_576).await {
         Ok(bytes) => bytes,
         Err(_) => {
@@ -77,7 +82,7 @@ pub async fn idempotency_middleware(
     // Try to acquire the idempotency lock.
     match state
         .idempotency()
-        .try_acquire(idem_key, &method_str, &request_path, &request_hash, None)
+        .try_acquire(idem_key, &method_str, &request_path, &request_hash, user_id)
         .await
     {
         Ok(Some(cached)) => {
@@ -102,35 +107,36 @@ pub async fn idempotency_middleware(
             let reconstructed = Request::from_parts(parts, Body::from(body_bytes));
             let response = next.run(reconstructed).await;
 
-            // Capture and persist the response.
+            // Capture and persist the response only if successful (2xx).
             let (resp_parts, resp_body) = response.into_parts();
             let resp_bytes = body::to_bytes(resp_body, 10_485_760)
                 .await
                 .unwrap_or_default();
 
-            let resp_body_value: serde_json::Value =
-                serde_json::from_slice(&resp_bytes).unwrap_or(serde_json::Value::Null);
+            if resp_parts.status.is_success() {
+                let resp_body_value: serde_json::Value =
+                    serde_json::from_slice(&resp_bytes).unwrap_or(serde_json::Value::Null);
 
-            let record = IdempotencyRecord {
-                key: idem_key,
-                http_method: method_str,
-                request_path,
-                request_hash,
-                user_id: None,
-                status_code: resp_parts.status.as_u16() as i16,
-                response_headers: serde_json::json!({}),
-                response_body: resp_body_value,
-                created_at: chrono::Utc::now(),
-                expires_at: chrono::Utc::now() + chrono::Duration::hours(24),
-            };
+                let record = IdempotencyRecord {
+                    key: idem_key,
+                    http_method: method_str,
+                    request_path,
+                    request_hash,
+                    user_id,
+                    status_code: resp_parts.status.as_u16() as i16,
+                    response_headers: serde_json::json!({}),
+                    response_body: resp_body_value,
+                    created_at: chrono::Utc::now(),
+                    expires_at: chrono::Utc::now() + chrono::Duration::hours(24),
+                };
 
-
-            if let Err(err) = state.idempotency().save_response(&record).await {
-                tracing::error!(
-                    idempotency_key = %idem_key,
-                    error = %err,
-                    "failed to persist idempotency response"
-                );
+                if let Err(err) = state.idempotency().save_response(&record).await {
+                    tracing::error!(
+                        idempotency_key = %idem_key,
+                        error = %err,
+                        "failed to persist idempotency response"
+                    );
+                }
             }
 
             Response::from_parts(resp_parts, Body::from(resp_bytes))

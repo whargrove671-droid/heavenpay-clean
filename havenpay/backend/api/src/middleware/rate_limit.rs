@@ -74,9 +74,12 @@ pub async fn rate_limit_middleware(
         .unwrap_or("127.0.0.1")
         .to_string();
 
+    let path = request.uri().path().to_string();
+    let rate_key = format!("{}:{}", path, client_ip);
+
     let rate_limiter = state.rate_limiter();
 
-    match rate_limiter.check_and_record(&client_ip) {
+    match rate_limiter.check_and_record(&rate_key) {
         Ok(()) => next.run(request).await,
         Err(retry_after) => {
             #[derive(Serialize)]

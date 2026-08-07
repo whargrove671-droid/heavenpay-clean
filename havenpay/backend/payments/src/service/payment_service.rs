@@ -137,9 +137,9 @@ impl PaymentService {
 
                 if let Err(e) = ledger.post_transaction(idempotency_key, format!("Settlement for invoice {payment_hash}"), lines).await {
                     tracing::error!(error = %e, payment_hash = %payment_hash, "failed to post settlement to ledger");
-                } else {
-                    tracing::info!(payment_hash = %payment_hash, amount_sats, fee_sats, "settlement ledger entry posted successfully");
+                    return Err(PaymentServiceError::Internal(e.into()));
                 }
+                tracing::info!(payment_hash = %payment_hash, amount_sats, fee_sats, "settlement ledger entry posted successfully");
             }
         }
 
@@ -159,7 +159,30 @@ impl PaymentService {
             return Ok(existing);
         }
 
-        // 2. Create pending payment record
+        // 2. Balance / Liability Check (prevent double spend)
+        if let Some(ledger) = &self.ledger {
+            let accounts = ledger.list_accounts().await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            let user_code = format!("2000-{}", user_id);
+            let liab_acc = accounts
+                .iter()
+                .find(|a| a.code == user_code || a.code == "2000");
+
+            if let Some(liab) = liab_acc {
+                let current_balance = ledger
+                    .get_account_balance(liab.id)
+                    .await
+                    .map_err(|e| PaymentServiceError::Internal(e.into()))?;
+                let req_sats = (amount_msat / 1000) as i64;
+                if current_balance.amount_minor < req_sats {
+                    return Err(PaymentServiceError::Conflict(format!(
+                        "insufficient balance: available {}, required {}",
+                        current_balance.amount_minor, req_sats
+                    )));
+                }
+            }
+        }
+
+        // 3. Create pending payment record
         let payment_hash = format!("hash_{}", Uuid::new_v4());
         let payment = Payment::new(user_id, payment_hash, amount_msat, idempotency_key);
         
@@ -174,7 +197,7 @@ impl PaymentService {
             }
         }
 
-        // 3. Execute via Lightning provider
+        // 4. Execute via Lightning provider
         match self.provider.pay_invoice(&bolt11).await {
             Ok(res) => {
                 self.payments
@@ -185,7 +208,8 @@ impl PaymentService {
                 // SEC-09: Post ledger entry reducing user liability on successful outbound payment
                 if let Some(ledger) = &self.ledger {
                     if let Ok(accounts) = ledger.list_accounts().await {
-                        let liab_acc = accounts.iter().find(|a| a.code == "2000");
+                        let user_code = format!("2000-{}", user_id);
+                        let liab_acc = accounts.iter().find(|a| a.code == user_code || a.code == "2000");
                         let liq_acc = accounts.iter().find(|a| a.code == "1000");
                         let fee_acc = accounts.iter().find(|a| a.code == "4000");
 

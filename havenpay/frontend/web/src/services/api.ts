@@ -85,7 +85,9 @@ export interface FinancialComplianceReport {
 
 const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL)
   ? import.meta.env.VITE_API_BASE_URL
-  : 'http://localhost:8080';
+  : (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production'
+      ? (() => { throw new Error('VITE_API_BASE_URL environment variable is required in production'); })()
+      : 'http://localhost:8080');
 
 export async function fetchMe(): Promise<UserProfile | null> {
   const res = await fetch(`${API_BASE}/v1/users/me`, { credentials: 'include' });
@@ -93,12 +95,16 @@ export async function fetchMe(): Promise<UserProfile | null> {
   return await res.json();
 }
 
-export async function createDepositInvoice(amount_msat: number, description: string): Promise<Invoice> {
+export async function createDepositInvoice(amount_msat: number, description: string, idempotency_key?: string): Promise<Invoice> {
+  const key = idempotency_key || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `idem_${Date.now()}_${Math.random()}`);
   const res = await fetch(`${API_BASE}/v1/payments/invoices`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': key,
+    },
     credentials: 'include',
-    body: JSON.stringify({ amount_msat, description }),
+    body: JSON.stringify({ amount_msat, description, idempotency_key: key }),
   });
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({}));
@@ -110,7 +116,10 @@ export async function createDepositInvoice(amount_msat: number, description: str
 export async function sendPayment(bolt11: string, amount_msat: number, idempotency_key: string): Promise<Payment> {
   const res = await fetch(`${API_BASE}/v1/payments/pay`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotency_key,
+    },
     credentials: 'include',
     body: JSON.stringify({ bolt11, amount_msat, idempotency_key }),
   });
@@ -131,13 +140,13 @@ export async function fetchHistory(): Promise<{ invoices: Invoice[]; payments: P
 }
 
 export async function fetchAccounts(): Promise<Account[]> {
-  const res = await fetch(`${API_BASE}/v1/ledger/accounts`);
+  const res = await fetch(`${API_BASE}/v1/ledger/accounts`, { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to fetch accounts');
   return await res.json();
 }
 
 export async function fetchPolicies(): Promise<PolicyRule[]> {
-  const res = await fetch(`${API_BASE}/v1/treasury/policies`);
+  const res = await fetch(`${API_BASE}/v1/treasury/policies`, { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to fetch policies');
   return await res.json();
 }

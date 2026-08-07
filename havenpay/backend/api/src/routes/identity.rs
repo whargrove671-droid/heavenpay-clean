@@ -55,7 +55,8 @@ pub fn router() -> Router<AppState> {
         .route("/v1/auth/register/finish", post(register_finish))
         // Authentication ceremony
         .route("/v1/auth/authenticate/begin", post(authenticate_begin))
-        .route("/v1/auth/authenticate/finish", post(authenticate_finish));
+        .route("/v1/auth/authenticate/finish", post(authenticate_finish))
+        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
 
     let protected_routes = Router::new()
         // Session management

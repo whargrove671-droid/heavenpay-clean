@@ -16,6 +16,13 @@ use axum::{
 
 /// Axum middleware attaching production security headers to HTTP responses.
 pub async fn security_headers_middleware(request: Request<Body>, next: Next) -> Response<Body> {
+    let is_https = request
+        .headers()
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.eq_ignore_ascii_case("https"))
+        .unwrap_or(false);
+
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
 
@@ -24,10 +31,12 @@ pub async fn security_headers_middleware(request: Request<Body>, next: Next) -> 
         header::HeaderValue::from_static("default-src 'self'; frame-ancestors 'none'; object-src 'none'"),
     );
 
-    headers.insert(
-        header::STRICT_TRANSPORT_SECURITY,
-        header::HeaderValue::from_static("max-age=63072000; includeSubDomains; preload"),
-    );
+    if is_https {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            header::HeaderValue::from_static("max-age=63072000; includeSubDomains; preload"),
+        );
+    }
 
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,

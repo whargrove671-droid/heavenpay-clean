@@ -68,6 +68,7 @@ struct BalanceResponse {
 // Handlers
 
 async fn list_accounts(
+    current_user: CurrentUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Account>>, ApiError> {
     let accounts = state
@@ -76,7 +77,16 @@ async fn list_accounts(
         .await
         .map_err(|e| ApiError::internal(e))?;
 
-    Ok(Json(accounts))
+    if current_user.roles.contains(&havenpay_identity::domain::role::Role::Admin) {
+        Ok(Json(accounts))
+    } else {
+        let user_code = format!("2000-{}", current_user.user.id);
+        let user_accounts: Vec<Account> = accounts
+            .into_iter()
+            .filter(|a| a.code == user_code || a.code == "2000")
+            .collect();
+        Ok(Json(user_accounts))
+    }
 }
 
 async fn create_account(
@@ -131,6 +141,7 @@ async fn post_journal_entry(
 }
 
 async fn get_account_balance(
+    current_user: CurrentUser,
     State(state): State<AppState>,
     Path(account_id_str): Path<String>,
 ) -> Result<Json<BalanceResponse>, ApiError> {
@@ -138,8 +149,30 @@ async fn get_account_balance(
         .parse::<Uuid>()
         .map_err(|_| ApiError::invalid_request("invalid account UUID"))?;
 
-    let balance = state
-        .ledger_service()?
+    let ledger = state.ledger_service()?;
+
+    // Enforce authorization for non-admin users
+    if !current_user.roles.contains(&havenpay_identity::domain::role::Role::Admin) {
+        let accounts = ledger.list_accounts().await.map_err(|e| ApiError::internal(e))?;
+        let target_account = accounts.iter().find(|a| a.id.0 == uuid);
+
+        if let Some(acc) = target_account {
+            let expected_user_code = format!("2000-{}", current_user.user.id);
+            if acc.code != expected_user_code && acc.code != "2000" {
+                return Err(ApiError::client(
+                    havenpay_common::ErrorCode::Forbidden,
+                    "access denied to account balance",
+                ));
+            }
+        } else {
+            return Err(ApiError::client(
+                havenpay_common::ErrorCode::NotFound,
+                "account not found",
+            ));
+        }
+    }
+
+    let balance = ledger
         .get_account_balance(AccountId(uuid))
         .await
         .map_err(|e| ApiError::internal(e))?;
