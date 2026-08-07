@@ -61,7 +61,7 @@ async fn create_invoice(
     let expiry = body.expiry_secs.unwrap_or(3600); // 1 hour default
 
     let invoice = state
-        .payments()
+        .payments_service()?
         .create_deposit_invoice(
             current_user.user_id.0,
             body.amount_msat,
@@ -80,7 +80,7 @@ async fn get_invoice(
     Path(hash): Path<String>,
 ) -> Result<Json<Invoice>, ApiError> {
     let invoice = state
-        .payments()
+        .payments_service()?
         .get_invoice(&hash)
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -107,7 +107,7 @@ async fn send_payment(
             let balance_sats = ledger
                 .get_account_balance(account.id)
                 .await
-                .map(|m| m.amount())
+                .map(|m| m.amount_minor)
                 .unwrap_or(0);
             let req_sats = (body.amount_msat / 1000) as i64;
             let max_fee_sats = (req_sats * 1) / 100 + 10; // 1% max estimated fee + 10 sat buffer
@@ -121,7 +121,7 @@ async fn send_payment(
     }
 
     let payment = state
-        .payments()
+        .payments_service()?
         .send_payment(
             current_user.user_id.0,
             body.bolt11,
@@ -139,13 +139,13 @@ async fn get_payment_history(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Result<Json<HistoryResponse>, ApiError> {
     let invoices = state
-        .payments()
+        .payments_service()?
         .list_user_invoices(current_user.user_id.0)
         .await
         .map_err(|e| ApiError::internal(e))?;
 
     let payments = state
-        .payments()
+        .payments_service()?
         .list_user_payments(current_user.user_id.0)
         .await
         .map_err(|e| ApiError::internal(e))?;
