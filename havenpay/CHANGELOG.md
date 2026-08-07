@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-08-07
 
 ### Added
 - Monorepo scaffold with Rust workspace (`api`, `common` crates)
@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `havenpay-treasury` crate (Phase 5 Treasury & Compliance): fee policy engine (`PolicyRepository`, `PgPolicyRepository`), multi-admin approval workflow (`ApprovalRepository`, `PgApprovalRepository`), financial compliance report exporter (`FinancialComplianceReport`), REST API endpoints (`/v1/treasury/policies`, `/v1/treasury/approvals`, `/v1/treasury/approvals/:id/approve`, `/v1/treasury/reports/financial`), unit/integration tests, and DB migration `20260807000006_treasury_schema.sql`.
 - `havenpay-web` React/TypeScript Client Application (Phase 6): WebAuthn passkey registration/authentication (`passkey.ts`), real-time projected balance display (`BalanceCard.tsx`), Lightning deposit invoice generator & SVG QR code viewer (`DepositModal.tsx`), outbound payment modal with 1% fee calculation (`SendModal.tsx`), double-entry journal viewer (`LedgerHistory.tsx`), and admin treasury & compliance dashboard (`TreasuryAdmin.tsx`).
 - Platform Operations & Infrastructure (Phase 7): hardened multi-stage production Dockerfile (`Dockerfile.prod`), Kubernetes deployment manifests (`deployment.yaml`, `service.yaml`, `ingress.yaml`, `configmap.yaml`), Prometheus metrics scraping (`prometheus.yml`), Alertmanager rules (`alerts.yml` with critical `LedgerUnbalancedCritical` solvency alerting), Grafana dashboard specs (`havenpay_dashboard.json`), and staged CI/CD GitHub Actions workflow (`deploy.yml`).
+- Production Readiness & Final System Audit (Phase 8): formal security threat model (`THREAT_MODEL_AUDIT.md`), disaster recovery runbooks (`DISASTER_RECOVERY_DRILLS.md`), automated solvency verification script (`verify-solvency-and-health.sh`), and official v1.0 release notes (`RELEASE_NOTES_v1.0.md`).
 - Docker Compose development stack (PostgreSQL 15, Redis 7, Prometheus, Grafana)
 - Multi-stage Dockerfile for production builds
 - GitHub Actions CI pipeline (format, lint, build, test, audit)
