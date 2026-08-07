@@ -36,3 +36,15 @@ CREATE INDEX idx_entry_lines_account_id ON entry_lines(account_id);
 COMMENT ON TABLE accounts IS 'Ledger chart of accounts. Immutable double-entry foundation.';
 COMMENT ON TABLE journal_entries IS 'Immutable transaction headers. Identified idempotently.';
 COMMENT ON TABLE entry_lines IS 'Individual transaction legs (debits and credits). SUM(debit) must equal SUM(credit).';
+
+-- =========================================================================
+-- Seed System Accounts
+-- =========================================================================
+INSERT INTO accounts (code, name, type, currency) VALUES
+    ('1000', 'Lightning Node Liquidity', 'asset', 'SAT'),
+    ('1010', 'Escrow Pool', 'asset', 'SAT'),
+    ('2000', 'User Deposit Balances', 'liability', 'SAT'),
+    ('4000', 'Platform Fee Revenue 1%', 'revenue', 'SAT'),
+    ('5000', 'Network Routing Fees', 'expense', 'SAT')
+ON CONFLICT (code) DO NOTHING;
+

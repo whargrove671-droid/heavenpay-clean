@@ -1,0 +1,68 @@
+//! System-wide reconciliation audit engine.
+
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+
+/// Summary report returned by system reconciliation audit.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReconciliationReport {
+    pub total_assets: i64,
+    pub total_liabilities: i64,
+    pub total_equity: i64,
+    pub total_revenue: i64,
+    pub total_expenses: i64,
+    pub is_balanced: bool,
+    pub variance: i64,
+}
+
+pub async fn run_reconciliation(pool: &PgPool) -> Result<ReconciliationReport, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT
+            a.type as account_type,
+            COALESCE(SUM(CASE WHEN el.direction = 'debit' THEN el.amount_minor ELSE 0 END), 0) as total_debit,
+            COALESCE(SUM(CASE WHEN el.direction = 'credit' THEN el.amount_minor ELSE 0 END), 0) as total_credit
+        FROM accounts a
+        LEFT JOIN entry_lines el ON a.id = el.account_id
+        GROUP BY a.type
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let mut assets = 0i64;
+    let mut liabilities = 0i64;
+    let mut equity = 0i64;
+    let mut revenue = 0i64;
+    let mut expenses = 0i64;
+
+    for r in rows {
+        let debits = r.total_debit.unwrap_or(0);
+        let credits = r.total_credit.unwrap_or(0);
+
+        match r.account_type.as_str() {
+            "asset" => assets += debits - credits,
+            "liability" => liabilities += credits - debits,
+            "equity" => equity += credits - debits,
+            "revenue" => revenue += credits - debits,
+            "expense" => expenses += debits - credits,
+            _ => {}
+        }
+    }
+
+    // Accounting equation: Assets = Liabilities + Equity + (Revenue - Expenses)
+    // Rearranged zero-sum check: Assets - Liabilities - Equity - Revenue + Expenses == 0
+    let right_side = liabilities + equity + (revenue - expenses);
+    let variance = assets - right_side;
+    let is_balanced = variance == 0;
+
+    Ok(ReconciliationReport {
+        total_assets: assets,
+        total_liabilities: liabilities,
+        total_equity: equity,
+        total_revenue: revenue,
+        total_expenses: expenses,
+        is_balanced,
+        variance,
+    })
+}
