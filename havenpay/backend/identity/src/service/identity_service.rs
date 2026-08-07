@@ -64,6 +64,7 @@ pub struct IdentityService {
     users: Arc<dyn UserRepository>,
     devices: Arc<dyn DeviceRepository>,
     sessions: Arc<dyn SessionRepository>,
+    credentials: Option<Arc<dyn CredentialRepository>>,
     webauthn: Arc<WebAuthnManager>,
     audit: Option<Arc<dyn crate::audit::AuditRepository>>,
 }
@@ -79,10 +80,21 @@ impl IdentityService {
             users,
             devices,
             sessions,
+            credentials: None,
             webauthn,
             audit: None,
         }
     }
+
+    pub fn with_credentials(mut self, credentials: Arc<dyn CredentialRepository>) -> Self {
+        self.credentials = Some(credentials);
+        self
+    }
+
+    pub fn credentials(&self) -> Option<&Arc<dyn CredentialRepository>> {
+        self.credentials.as_ref()
+    }
+
 
     pub fn with_audit(mut self, audit: Arc<dyn crate::audit::AuditRepository>) -> Self {
         self.audit = Some(audit);
