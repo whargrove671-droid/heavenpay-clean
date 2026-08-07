@@ -173,15 +173,13 @@ async fn register_begin(
     let options: serde_json::Value = serde_json::from_str(&result.options_json)
         .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
 
-    let is_prod = state.config().server.environment == "production";
-
     Ok((
         StatusCode::OK,
         Json(RegisterBeginResponse {
             user_id: result.user_id.to_string(),
             device_id: result.device_id.to_string(),
             options,
-            _dev_state: if is_prod { None } else { Some(result.state_json) },
+            _dev_state: None,
         }),
     ))
 }
@@ -255,11 +253,9 @@ async fn authenticate_begin(
     let options: serde_json::Value = serde_json::from_str(&result.options_json)
         .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
 
-    let is_prod = state.config().server.environment == "production";
-
     Ok(Json(AuthenticateBeginResponse {
         options,
-        _dev_state: if is_prod { None } else { Some(result.state_json) },
+        _dev_state: None,
     }))
 }
 
