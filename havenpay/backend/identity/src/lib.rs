@@ -30,12 +30,14 @@
 //! The HTTP layer (`havenpay-api`) depends on this crate only through
 //! `IdentityService` and the domain types it exposes.
 
+pub mod audit;
 pub mod domain;
 pub mod repository;
 pub mod service;
 pub mod webauthn;
 
 // Re-export the primary entry points for consuming crates.
+pub use audit::{AuditEventKind, AuditRecord, AuditRepository, PgAuditRepository};
 pub use domain::{
     device::{Device, DeviceStatus},
     role::Role,
