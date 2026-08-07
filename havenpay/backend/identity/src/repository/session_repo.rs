@@ -105,6 +105,8 @@ impl SessionRepository for PgSessionRepository {
                 user_agent, created_at
             FROM sessions
             WHERE refresh_token_hash = $1
+              AND revoked = false
+              AND expires_at > NOW()
             "#,
         )
         .bind(token_hash)
