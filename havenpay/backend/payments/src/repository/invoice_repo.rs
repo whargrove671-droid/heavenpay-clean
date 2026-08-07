@@ -83,21 +83,21 @@ impl TryFrom<InvoiceRow> for Invoice {
 #[async_trait]
 impl InvoiceRepository for PgInvoiceRepository {
     async fn create(&self, invoice: &Invoice) -> Result<(), PaymentRepositoryError> {
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO invoices (id, user_id, payment_hash, bolt11, amount_msat, status, description, expires_at, created_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             "#,
-            invoice.id.0,
-            invoice.user_id,
-            invoice.payment_hash,
-            invoice.bolt11,
-            invoice.amount_msat as i64,
-            invoice.status.as_str(),
-            invoice.description,
-            invoice.expires_at,
-            invoice.created_at,
         )
+        .bind(invoice.id.0)
+        .bind(invoice.user_id)
+        .bind(&invoice.payment_hash)
+        .bind(&invoice.bolt11)
+        .bind(invoice.amount_msat as i64)
+        .bind(invoice.status.as_str())
+        .bind(&invoice.description)
+        .bind(invoice.expires_at)
+        .bind(invoice.created_at)
         .execute(&self.pool)
         .await
         .map_err(|e| match e {
@@ -111,15 +111,14 @@ impl InvoiceRepository for PgInvoiceRepository {
     }
 
     async fn find_by_hash(&self, payment_hash: &str) -> Result<Invoice, PaymentRepositoryError> {
-        let row = sqlx::query_as!(
-            InvoiceRow,
+        let row = sqlx::query_as::<_, InvoiceRow>(
             r#"
             SELECT id, user_id, payment_hash, bolt11, amount_msat, status, description, expires_at, created_at, settled_at
             FROM invoices
             WHERE payment_hash = $1
             "#,
-            payment_hash,
         )
+        .bind(payment_hash)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(PaymentRepositoryError::NotFound)?;
@@ -128,14 +127,14 @@ impl InvoiceRepository for PgInvoiceRepository {
     }
 
     async fn mark_settled(&self, payment_hash: &str) -> Result<(), PaymentRepositoryError> {
-        let rows = sqlx::query!(
+        let rows = sqlx::query(
             r#"
             UPDATE invoices
             SET status = 'settled', settled_at = now()
             WHERE payment_hash = $1 AND status = 'pending'
             "#,
-            payment_hash,
         )
+        .bind(payment_hash)
         .execute(&self.pool)
         .await?
         .rows_affected();
@@ -148,16 +147,15 @@ impl InvoiceRepository for PgInvoiceRepository {
     }
 
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError> {
-        let rows = sqlx::query_as!(
-            InvoiceRow,
+        let rows = sqlx::query_as::<_, InvoiceRow>(
             r#"
             SELECT id, user_id, payment_hash, bolt11, amount_msat, status, description, expires_at, created_at, settled_at
             FROM invoices
             WHERE user_id = $1
             ORDER BY created_at DESC
             "#,
-            user_id,
         )
+        .bind(user_id)
         .fetch_all(&self.pool)
         .await?;
 
