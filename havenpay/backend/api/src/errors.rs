@@ -84,8 +84,11 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code, message) = match &self {
             ApiError::Client { code, message } => {
-                (StatusCode::from_u16(code.http_status()).unwrap(), *code, message.clone())
+                let status = StatusCode::from_u16(code.http_status())
+                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+                (status, *code, message.clone())
             }
+
             ApiError::Internal { source } => {
                 // Log the full error chain server-side; return opaque message to client.
                 tracing::error!(error = %source, "internal server error");
