@@ -124,7 +124,8 @@ export async function sendPayment(bolt11: string, amount_msat: number, idempoten
 export async function fetchHistory(): Promise<{ invoices: Invoice[]; payments: Payment[] }> {
   const res = await fetch(`${API_BASE}/v1/payments/history`, { credentials: 'include' });
   if (!res.ok) {
-    return { invoices: [], payments: [] };
+    const errorBody = await res.json().catch(() => ({}));
+    throw new Error(errorBody.error?.message || 'Failed to fetch payment history');
   }
   return await res.json();
 }
