@@ -1,8 +1,8 @@
 //! HavenPay API Server
 //!
 //! Entry point for the HavenPay backend. Initialises configuration, logging,
-//! database connection pool, HTTP middleware, and routes, then serves traffic
-//! until a graceful shutdown signal is received.
+//! database connection pool, domain services, HTTP middleware, and routes,
+//! then serves traffic until a graceful shutdown signal is received.
 
 mod app_state;
 mod config;
@@ -17,8 +17,16 @@ use routes::health;
 
 use anyhow::Context;
 use axum::middleware as axum_mw;
+use havenpay_identity::{
+    repository::{
+        device_repo::PgDeviceRepository, session_repo::PgSessionRepository,
+        user_repo::PgUserRepository,
+    },
+    service::IdentityService,
+    webauthn::{WebAuthnConfig, WebAuthnManager},
+};
 use sqlx::postgres::PgPoolOptions;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::net::TcpListener;
 use tracing_subscriber::{fmt, EnvFilter};
 
@@ -55,11 +63,33 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("database connected and migrations applied");
 
+    // Build WebAuthn manager.
+    let rp_origin = config
+        .webauthn
+        .rp_origin
+        .parse::<url::Url>()
+        .context("invalid HAVENPAY__WEBAUTHN__RP_ORIGIN")?;
+
+    let webauthn = Arc::new(WebAuthnManager::new(&WebAuthnConfig {
+        rp_id: config.webauthn.rp_id.clone(),
+        rp_name: config.webauthn.rp_name.clone(),
+        rp_origin,
+    }));
+
+    // Build identity service with Postgres repositories.
+    let identity = IdentityService::new(
+        Arc::new(PgUserRepository::new(db.clone())),
+        Arc::new(PgDeviceRepository::new(db.clone())),
+        Arc::new(PgSessionRepository::new(db.clone())),
+        webauthn,
+    );
+
     // Build shared application state.
-    let state = AppState::new(db.clone(), config.clone());
+    let state = AppState::new(db.clone(), config.clone(), identity);
 
     // Build the router with middleware layers.
     let app = health::router()
+        .merge(routes::identity::router())
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))
         .with_state(state);

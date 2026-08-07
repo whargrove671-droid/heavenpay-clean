@@ -19,6 +19,8 @@ pub struct AppConfig {
     pub database: DatabaseConfig,
     pub log: LogConfig,
     pub build: BuildConfig,
+    pub webauthn: WebAuthnConfig,
+    pub session: SessionConfig,
 }
 
 /// HTTP server settings.
@@ -71,10 +73,30 @@ pub struct BuildConfig {
     #[serde(default = "default_sha")]
     pub sha: String,
 }
+/// WebAuthn / Passkey relying-party settings.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WebAuthnConfig {
+    /// The relying party ID (effective domain, e.g. "havenpay.io").
+    #[serde(default = "default_rp_id")]
+    pub rp_id: String,
 
-// ---------------------------------------------------------------------------
-// Defaults
-// ---------------------------------------------------------------------------
+    /// Human-readable relying party name shown by the authenticator.
+    #[serde(default = "default_rp_name")]
+    pub rp_name: String,
+
+    /// Full origin URL (e.g. "https://havenpay.io").
+    #[serde(default = "default_rp_origin")]
+    pub rp_origin: String,
+}
+
+/// Session configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SessionConfig {
+    /// Session TTL in hours (default: 24).
+    #[serde(default = "default_session_ttl_hours")]
+    pub ttl_hours: i64,
+}
+
 
 fn default_host() -> String {
     "0.0.0.0".to_string()
@@ -106,6 +128,22 @@ fn default_version() -> String {
 
 fn default_sha() -> String {
     "development".to_string()
+}
+
+fn default_rp_id() -> String {
+    "localhost".to_string()
+}
+
+fn default_rp_name() -> String {
+    "HavenPay".to_string()
+}
+
+fn default_rp_origin() -> String {
+    "http://localhost:3000".to_string()
+}
+
+fn default_session_ttl_hours() -> i64 {
+    24
 }
 
 impl AppConfig {
