@@ -88,22 +88,22 @@ impl TryFrom<PaymentRow> for Payment {
 #[async_trait]
 impl PaymentRepository for PgPaymentRepository {
     async fn create(&self, payment: &Payment) -> Result<(), PaymentRepositoryError> {
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO payments (id, user_id, payment_hash, preimage, amount_msat, fee_msat, status, failure_reason, idempotency_key, created_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             "#,
-            payment.id.0,
-            payment.user_id,
-            payment.payment_hash,
-            payment.preimage,
-            payment.amount_msat as i64,
-            payment.fee_msat as i64,
-            payment.status.as_str(),
-            payment.failure_reason,
-            payment.idempotency_key,
-            payment.created_at,
         )
+        .bind(payment.id.0)
+        .bind(payment.user_id)
+        .bind(&payment.payment_hash)
+        .bind(&payment.preimage)
+        .bind(payment.amount_msat as i64)
+        .bind(payment.fee_msat as i64)
+        .bind(payment.status.as_str())
+        .bind(&payment.failure_reason)
+        .bind(payment.idempotency_key)
+        .bind(payment.created_at)
         .execute(&self.pool)
         .await
         .map_err(|e| match e {
@@ -120,15 +120,14 @@ impl PaymentRepository for PgPaymentRepository {
         &self,
         idempotency_key: Uuid,
     ) -> Result<Option<Payment>, PaymentRepositoryError> {
-        let row = sqlx::query_as!(
-            PaymentRow,
+        let row = sqlx::query_as::<_, PaymentRow>(
             r#"
             SELECT id, user_id, payment_hash, preimage, amount_msat, fee_msat, status, failure_reason, idempotency_key, created_at
             FROM payments
             WHERE idempotency_key = $1
             "#,
-            idempotency_key,
         )
+        .bind(idempotency_key)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -144,16 +143,16 @@ impl PaymentRepository for PgPaymentRepository {
         preimage: &str,
         fee_msat: u64,
     ) -> Result<(), PaymentRepositoryError> {
-        let rows = sqlx::query!(
+        let rows = sqlx::query(
             r#"
             UPDATE payments
             SET status = 'succeeded', preimage = $1, fee_msat = $2
             WHERE id = $3 AND status = 'pending'
             "#,
-            preimage,
-            fee_msat as i64,
-            id.0,
         )
+        .bind(preimage)
+        .bind(fee_msat as i64)
+        .bind(id.0)
         .execute(&self.pool)
         .await?
         .rows_affected();
@@ -170,15 +169,15 @@ impl PaymentRepository for PgPaymentRepository {
         id: PaymentId,
         reason: &str,
     ) -> Result<(), PaymentRepositoryError> {
-        let rows = sqlx::query!(
+        let rows = sqlx::query(
             r#"
             UPDATE payments
             SET status = 'failed', failure_reason = $1
             WHERE id = $2 AND status = 'pending'
             "#,
-            reason,
-            id.0,
         )
+        .bind(reason)
+        .bind(id.0)
         .execute(&self.pool)
         .await?
         .rows_affected();
@@ -191,16 +190,15 @@ impl PaymentRepository for PgPaymentRepository {
     }
 
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentRepositoryError> {
-        let rows = sqlx::query_as!(
-            PaymentRow,
+        let rows = sqlx::query_as::<_, PaymentRow>(
             r#"
             SELECT id, user_id, payment_hash, preimage, amount_msat, fee_msat, status, failure_reason, idempotency_key, created_at
             FROM payments
             WHERE user_id = $1
             ORDER BY created_at DESC
             "#,
-            user_id,
         )
+        .bind(user_id)
         .fetch_all(&self.pool)
         .await?;
 

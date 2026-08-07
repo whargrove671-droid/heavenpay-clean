@@ -61,19 +61,19 @@ impl From<PolicyRuleRow> for PolicyRule {
 #[async_trait]
 impl PolicyRepository for PgPolicyRepository {
     async fn create(&self, rule: &PolicyRule) -> Result<(), TreasuryRepositoryError> {
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO policy_rules (id, rule_name, min_amount_msat, max_amount_msat, fee_basis_points, requires_approval, created_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
             "#,
-            rule.id.0,
-            rule.rule_name,
-            rule.min_amount_msat as i64,
-            rule.max_amount_msat.map(|v| v as i64),
-            rule.fee_basis_points as i32,
-            rule.requires_approval,
-            rule.created_at,
         )
+        .bind(rule.id.0)
+        .bind(&rule.rule_name)
+        .bind(rule.min_amount_msat as i64)
+        .bind(rule.max_amount_msat.map(|v| v as i64))
+        .bind(rule.fee_basis_points as i32)
+        .bind(rule.requires_approval)
+        .bind(rule.created_at)
         .execute(&self.pool)
         .await
         .map_err(|e| match e {
@@ -87,8 +87,7 @@ impl PolicyRepository for PgPolicyRepository {
     }
 
     async fn list_all(&self) -> Result<Vec<PolicyRule>, TreasuryRepositoryError> {
-        let rows = sqlx::query_as!(
-            PolicyRuleRow,
+        let rows = sqlx::query_as::<_, PolicyRuleRow>(
             r#"
             SELECT id, rule_name, min_amount_msat, max_amount_msat, fee_basis_points, requires_approval, created_at
             FROM policy_rules
