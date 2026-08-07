@@ -92,13 +92,21 @@ async fn main() -> anyhow::Result<()> {
         db.clone(),
     );
 
+    // Build payments service with MockLightningProvider & Postgres repositories.
+    let payments = havenpay_payments::PaymentService::new(
+        Arc::new(havenpay_payments::MockLightningProvider::new()),
+        Arc::new(havenpay_payments::repository::invoice_repo::PgInvoiceRepository::new(db.clone())),
+        Arc::new(havenpay_payments::repository::payment_repo::PgPaymentRepository::new(db.clone())),
+    ).with_ledger(ledger.clone());
+
     // Build shared application state.
-    let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger));
+    let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger), Some(payments));
 
     // Build the router with middleware layers.
     let app = health::router()
         .merge(routes::identity::router())
         .merge(routes::ledger::router())
+        .merge(routes::payments::router())
         .merge(openapi::swagger_router())
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))

@@ -14,6 +14,7 @@ path = "src/main.rs"
 havenpay-common = { workspace = true }
 havenpay-identity = { workspace = true }
 havenpay-ledger = { workspace = true }
+havenpay-payments = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
