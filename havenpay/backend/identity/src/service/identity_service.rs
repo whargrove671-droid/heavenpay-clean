@@ -287,6 +287,29 @@ impl IdentityService {
     ) -> Result<crate::domain::user::User, IdentityError> {
         Ok(self.users.find_by_id(user_id).await?)
     }
+
+    /// List all devices registered to a user.
+    pub async fn list_devices(
+        &self,
+        user_id: UserId,
+    ) -> Result<Vec<crate::domain::device::Device>, IdentityError> {
+        Ok(self.devices.list_for_user(user_id).await?)
+    }
+
+    /// Revoke a device belonging to a user.
+    pub async fn revoke_device(
+        &self,
+        user_id: UserId,
+        device_id: crate::domain::device::DeviceId,
+    ) -> Result<(), IdentityError> {
+        let device = self.devices.find_by_id(device_id).await?;
+        if device.user_id != user_id {
+            return Err(IdentityError::NotFound);
+        }
+        self.devices.revoke(device_id).await?;
+        tracing::info!(user_id = %user_id, device_id = %device_id, "device revoked");
+        Ok(())
+    }
 }
 
 // ============================================================================

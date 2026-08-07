@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     app_state::AppState,
     errors::ApiError,
-    middleware::auth::CurrentUser,
+    middleware::auth::{auth_middleware, CurrentUser},
 };
 use havenpay_identity::domain::session::SessionId;
 use havenpay_identity::domain::user::UserId;
@@ -49,17 +49,25 @@ use havenpay_identity::domain::device::DeviceId;
 
 /// Build the identity router.
 pub fn router() -> Router<AppState> {
-    Router::new()
+    let public_routes = Router::new()
         // Registration ceremony
         .route("/v1/auth/register/begin", post(register_begin))
         .route("/v1/auth/register/finish", post(register_finish))
         // Authentication ceremony
         .route("/v1/auth/authenticate/begin", post(authenticate_begin))
-        .route("/v1/auth/authenticate/finish", post(authenticate_finish))
+        .route("/v1/auth/authenticate/finish", post(authenticate_finish));
+
+    let protected_routes = Router::new()
         // Session management
         .route("/v1/auth/session", delete(revoke_session))
-        // User profile
+        // User profile and device management
         .route("/v1/users/me", get(get_me))
+        .route("/v1/users/me/devices", get(list_my_devices))
+        .route("/v1/users/me/devices/:id", delete(revoke_my_device))
+        .route("/v1/sessions", get(list_sessions))
+        .layer(axum::middleware::from_fn(auth_middleware));
+
+    public_routes.merge(protected_routes)
 }
 
 // ============================================================================
@@ -301,6 +309,79 @@ async fn get_me(
         display_name: user.display_name,
         status: user.status.to_string(),
         roles: user.roles.iter().map(|r| r.to_string()).collect(),
+    }))
+}
+
+#[derive(Debug, Serialize)]
+struct DeviceResponse {
+    id: String,
+    name: String,
+    status: String,
+    aaguid: Option<String>,
+    attestation_fmt: String,
+    last_used_at: Option<String>,
+    created_at: String,
+}
+
+/// `GET /v1/users/me/devices` — list all devices registered to the current user.
+async fn list_my_devices(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Result<Json<Vec<DeviceResponse>>, ApiError> {
+    let devices = state
+        .identity()
+        .list_devices(current_user.user_id)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    let resp = devices
+        .into_iter()
+        .map(|d| DeviceResponse {
+            id: d.id.to_string(),
+            name: d.name,
+            status: d.status.as_str().to_string(),
+            aaguid: d.aaguid,
+            attestation_fmt: d.attestation_fmt,
+            last_used_at: d.last_used_at.map(|t| t.to_rfc3339()),
+            created_at: d.created_at.to_rfc3339(),
+        })
+        .collect();
+
+    Ok(Json(resp))
+}
+
+/// `DELETE /v1/users/me/devices/:id` — revoke a device registered to the current user.
+async fn revoke_my_device(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    axum::extract::Path(device_id_str): axum::extract::Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let device_id = parse_uuid_device_id(&device_id_str)?;
+
+    state
+        .identity()
+        .revoke_device(current_user.user_id, device_id)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Serialize)]
+struct SessionResponse {
+    session_id: String,
+    user_id: String,
+    roles: Vec<String>,
+}
+
+/// `GET /v1/sessions` — list current session information.
+async fn list_sessions(
+    Extension(current_user): Extension<CurrentUser>,
+) -> Result<Json<SessionResponse>, ApiError> {
+    Ok(Json(SessionResponse {
+        session_id: current_user.session_id.to_string(),
+        user_id: current_user.user_id.to_string(),
+        roles: current_user.roles.iter().map(|r| r.to_string()).collect(),
     }))
 }
 
