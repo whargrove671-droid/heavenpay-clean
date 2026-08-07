@@ -76,7 +76,7 @@ pub async fn idempotency_middleware(
 
     // Try to acquire the idempotency lock.
     match state
-        .repo
+        .idempotency()
         .try_acquire(idem_key, &method_str, &request_path, &request_hash, None)
         .await
     {
@@ -125,7 +125,7 @@ pub async fn idempotency_middleware(
             };
 
 
-            if let Err(err) = state.repo.save_response(&record).await {
+            if let Err(err) = state.idempotency().save_response(&record).await {
                 tracing::error!(
                     idempotency_key = %idem_key,
                     error = %err,
