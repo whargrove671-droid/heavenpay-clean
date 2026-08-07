@@ -64,7 +64,7 @@ impl EntryRepository for PgEntryRepository {
                     entry.idempotency_key
                 ))
             }
-            other => LedgerRepositoryError::Database(other),
+            other => LedgerRepositoryError::from(other),
         })?;
 
         // 2. Insert lines

@@ -6,15 +6,9 @@ use uuid::Uuid;
 
 use crate::domain::account::{Account, AccountId, AccountType};
 
-#[derive(Debug, thiserror::Error)]
-pub enum LedgerRepositoryError {
-    #[error("not found")]
-    NotFound,
-    #[error("conflict: {0}")]
-    Conflict(String),
-    #[error("database error: {0}")]
-    Database(#[from] sqlx::Error),
-}
+use havenpay_common::repository::CommonRepositoryError;
+
+pub type LedgerRepositoryError = CommonRepositoryError;
 
 /// Port: account persistence operations.
 #[async_trait]
@@ -57,9 +51,7 @@ impl TryFrom<AccountRow> for Account {
             "revenue" => AccountType::Revenue,
             "expense" => AccountType::Expense,
             other => {
-                return Err(LedgerRepositoryError::Database(sqlx::Error::Decode(
-                    format!("unknown account type: {other}").into(),
-                )))
+                return Err(LedgerRepositoryError::Database(format!("unknown account type: {other}")));
             }
         };
 
@@ -95,7 +87,7 @@ impl AccountRepository for PgAccountRepository {
             sqlx::Error::Database(ref db_err) if db_err.is_unique_violation() => {
                 LedgerRepositoryError::Conflict(format!("account code '{}' already exists", account.code))
             }
-            other => LedgerRepositoryError::Database(other),
+            other => LedgerRepositoryError::from(other),
         })?;
 
         Ok(())

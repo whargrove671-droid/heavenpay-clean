@@ -16,6 +16,7 @@ use webauthn_rs::prelude::Passkey;
 
 use crate::{
     domain::{
+        device::Device,
         session::Session,
         user::{User, UserId},
     },
