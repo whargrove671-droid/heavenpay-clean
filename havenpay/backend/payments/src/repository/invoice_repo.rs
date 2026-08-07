@@ -1,0 +1,166 @@
+//! Invoice repository — port (trait) and Postgres adapter.
+
+use async_trait::async_trait;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::domain::invoice::{Invoice, InvoiceId, InvoiceStatus};
+
+#[derive(Debug, thiserror::Error)]
+pub enum PaymentRepositoryError {
+    #[error("not found")]
+    NotFound,
+    #[error("conflict: {0}")]
+    Conflict(String),
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+}
+
+/// Port: invoice persistence operations.
+#[async_trait]
+pub trait InvoiceRepository: Send + Sync {
+    async fn create(&self, invoice: &Invoice) -> Result<(), PaymentRepositoryError>;
+    async fn find_by_hash(&self, payment_hash: &str) -> Result<Invoice, PaymentRepositoryError>;
+    async fn mark_settled(&self, payment_hash: &str) -> Result<(), PaymentRepositoryError>;
+    async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError>;
+}
+
+pub struct PgInvoiceRepository {
+    pool: PgPool,
+}
+
+impl PgInvoiceRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct InvoiceRow {
+    id: Uuid,
+    user_id: Uuid,
+    payment_hash: String,
+    bolt11: String,
+    amount_msat: i64,
+    status: String,
+    description: String,
+    expires_at: chrono::DateTime<chrono::Utc>,
+    created_at: chrono::DateTime<chrono::Utc>,
+    settled_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl TryFrom<InvoiceRow> for Invoice {
+    type Error = PaymentRepositoryError;
+
+    fn try_from(row: InvoiceRow) -> Result<Self, Self::Error> {
+        let status = match row.status.as_str() {
+            "pending" => InvoiceStatus::Pending,
+            "settled" => InvoiceStatus::Settled,
+            "expired" => InvoiceStatus::Expired,
+            "cancelled" => InvoiceStatus::Cancelled,
+            other => {
+                return Err(PaymentRepositoryError::Database(sqlx::Error::Decode(
+                    format!("unknown invoice status: {other}").into(),
+                )))
+            }
+        };
+
+        Ok(Invoice {
+            id: InvoiceId(row.id),
+            user_id: row.user_id,
+            payment_hash: row.payment_hash,
+            bolt11: row.bolt11,
+            amount_msat: row.amount_msat as u64,
+            status,
+            description: row.description,
+            expires_at: row.expires_at,
+            created_at: row.created_at,
+            settled_at: row.settled_at,
+        })
+    }
+}
+
+#[async_trait]
+impl InvoiceRepository for PgInvoiceRepository {
+    async fn create(&self, invoice: &Invoice) -> Result<(), PaymentRepositoryError> {
+        sqlx::query!(
+            r#"
+            INSERT INTO invoices (id, user_id, payment_hash, bolt11, amount_msat, status, description, expires_at, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "#,
+            invoice.id.0,
+            invoice.user_id,
+            invoice.payment_hash,
+            invoice.bolt11,
+            invoice.amount_msat as i64,
+            invoice.status.as_str(),
+            invoice.description,
+            invoice.expires_at,
+            invoice.created_at,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::Database(ref db_err) if db_err.is_unique_violation() => {
+                PaymentRepositoryError::Conflict(format!("payment_hash '{}' already exists", invoice.payment_hash))
+            }
+            other => PaymentRepositoryError::Database(other),
+        })?;
+
+        Ok(())
+    }
+
+    async fn find_by_hash(&self, payment_hash: &str) -> Result<Invoice, PaymentRepositoryError> {
+        let row = sqlx::query_as!(
+            InvoiceRow,
+            r#"
+            SELECT id, user_id, payment_hash, bolt11, amount_msat, status, description, expires_at, created_at, settled_at
+            FROM invoices
+            WHERE payment_hash = $1
+            "#,
+            payment_hash,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(PaymentRepositoryError::NotFound)?;
+
+        row.try_into()
+    }
+
+    async fn mark_settled(&self, payment_hash: &str) -> Result<(), PaymentRepositoryError> {
+        let rows = sqlx::query!(
+            r#"
+            UPDATE invoices
+            SET status = 'settled', settled_at = now()
+            WHERE payment_hash = $1 AND status = 'pending'
+            "#,
+            payment_hash,
+        )
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+
+        if rows == 0 {
+            return Err(PaymentRepositoryError::NotFound);
+        }
+
+        Ok(())
+    }
+
+    async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError> {
+        let rows = sqlx::query_as!(
+            InvoiceRow,
+            r#"
+            SELECT id, user_id, payment_hash, bolt11, amount_msat, status, description, expires_at, created_at, settled_at
+            FROM invoices
+            WHERE user_id = $1
+            ORDER BY created_at DESC
+            "#,
+            user_id,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(|r| r.try_into()).collect()
+    }
+}
