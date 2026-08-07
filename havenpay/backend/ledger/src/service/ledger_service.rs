@@ -71,6 +71,23 @@ impl LedgerService {
         Ok(self.accounts.list_all().await?)
     }
 
+    /// Get or look up the liability account for a specific user.
+    pub async fn get_user_account(&self, user_id: Uuid) -> Result<Account, LedgerError> {
+        let code = format!("USER_{user_id}");
+        match self.accounts.find_by_code(&code).await {
+            Ok(account) => Ok(account),
+            Err(_) => {
+                // Fallback to customer liability account ("2000")
+                self.accounts.find_by_code("2000").await.map_err(|e| match e {
+                    LedgerRepositoryError::NotFound => {
+                        LedgerError::AccountNotFound("2000".to_string())
+                    }
+                    other => LedgerError::Repository(other),
+                })
+            }
+        }
+    }
+
     /// Post an idempotent double-entry transaction.
     ///
     /// If a transaction with `idempotency_key` has already been processed, the
