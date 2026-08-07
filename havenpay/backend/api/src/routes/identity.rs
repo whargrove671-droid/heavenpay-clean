@@ -173,15 +173,15 @@ async fn register_begin(
     let options: serde_json::Value = serde_json::from_str(&result.options_json)
         .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
 
+    let is_prod = state.config().server.environment == "production";
+
     Ok((
         StatusCode::OK,
         Json(RegisterBeginResponse {
             user_id: result.user_id.to_string(),
             device_id: result.device_id.to_string(),
             options,
-            // Return state to client for dev convenience. In production, store
-            // this in a server-side cache (Redis) keyed by a session cookie.
-            _dev_state: Some(result.state_json),
+            _dev_state: if is_prod { None } else { Some(result.state_json) },
         }),
     ))
 }
@@ -233,10 +233,15 @@ async fn authenticate_begin(
 ) -> Result<Json<AuthenticateBeginResponse>, ApiError> {
     let user_id = parse_uuid_user_id(&body.user_id)?;
 
-    // TODO: load passkeys from webauthn_credentials table.
-    // For now we begin with an empty list (discoverable-credential flow
-    // would not require pre-loaded credentials).
-    let passkeys = vec![];
+    let passkeys = if let Some(creds_repo) = state.identity().credentials() {
+        let stored = creds_repo.find_by_user_id(user_id).await.unwrap_or_default();
+        stored
+            .into_iter()
+            .filter_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
+            .collect()
+    } else {
+        vec![]
+    };
 
     let result = state
         .identity()
@@ -250,33 +255,71 @@ async fn authenticate_begin(
     let options: serde_json::Value = serde_json::from_str(&result.options_json)
         .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
 
+    let is_prod = state.config().server.environment == "production";
+
     Ok(Json(AuthenticateBeginResponse {
         options,
-        _dev_state: Some(result.state_json),
+        _dev_state: if is_prod { None } else { Some(result.state_json) },
     }))
 }
 
 /// `POST /v1/auth/authenticate/finish`
 async fn authenticate_finish(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Json(body): Json<AuthenticateFinishRequest>,
 ) -> Result<Json<AuthenticateFinishResponse>, ApiError> {
-    let _user_id = parse_uuid_user_id(&body.user_id)?;
-    let _device_id = parse_uuid_device_id(&body.device_id)?;
-    let _response_json = serde_json::to_string(&body.response)
+    let user_id = parse_uuid_user_id(&body.user_id)?;
+    let device_id = parse_uuid_device_id(&body.device_id)?;
+    let response_json = serde_json::to_string(&body.response)
         .map_err(|e| ApiError::invalid_request(format!("invalid response: {e}")))?;
-    let _ua = headers
+
+    let ip = headers
+        .get("x-forwarded-for")
+        .or_else(|| headers.get("x-real-ip"))
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let ua = headers
         .get(axum::http::header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
 
-    // TODO: load the specific passkey from the DB using the credential_id in the response.
-    // This is a stub that will fail until the WebAuthnCredentialRepository is implemented.
-    Err(ApiError::client(
-        havenpay_common::ErrorCode::InvalidRequest,
-        "authenticate/finish: passkey credential repository not yet implemented".to_string(),
-    ))
+    let creds_repo = state.identity().credentials().ok_or_else(|| {
+        ApiError::internal(anyhow::anyhow!("credential repository unavailable"))
+    })?;
+
+    let stored_creds = creds_repo
+        .find_by_user_id(user_id)
+        .await
+        .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
+
+    let stored_passkey = stored_creds
+        .into_iter()
+        .find_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
+        .ok_or_else(|| ApiError::invalid_request("no passkey credential found for user"))?;
+
+    let result = state
+        .identity()
+        .finish_authentication(
+            user_id,
+            device_id,
+            &body.state,
+            &response_json,
+            stored_passkey,
+            ip,
+            ua,
+        )
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = %e, "authentication finish failed");
+            ApiError::client(havenpay_common::ErrorCode::InvalidRequest, e.to_string())
+        })?;
+
+    Ok(Json(AuthenticateFinishResponse {
+        session_id: result.session_id.to_string(),
+        bearer_token: result.bearer_token,
+        expires_at: result.expires_at.to_rfc3339(),
+    }))
 }
 
 /// `DELETE /v1/auth/session` — revoke the current session (logout).
