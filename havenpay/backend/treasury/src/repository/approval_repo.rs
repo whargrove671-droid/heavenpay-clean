@@ -74,21 +74,21 @@ impl TryFrom<ApprovalRequestRow> for ApprovalRequest {
 #[async_trait]
 impl ApprovalRepository for PgApprovalRepository {
     async fn create(&self, request: &ApprovalRequest) -> Result<(), TreasuryRepositoryError> {
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO approval_requests (id, requester_id, action_type, payload_json, required_approvals, current_approvals, status, created_at, expires_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             "#,
-            request.id.0,
-            request.requester_id,
-            request.action_type,
-            request.payload_json,
-            request.required_approvals as i32,
-            request.current_approvals as i32,
-            request.status.as_str(),
-            request.created_at,
-            request.expires_at,
         )
+        .bind(request.id.0)
+        .bind(request.requester_id)
+        .bind(&request.action_type)
+        .bind(&request.payload_json)
+        .bind(request.required_approvals as i32)
+        .bind(request.current_approvals as i32)
+        .bind(request.status.as_str())
+        .bind(request.created_at)
+        .bind(request.expires_at)
         .execute(&self.pool)
         .await?;
 
@@ -96,15 +96,14 @@ impl ApprovalRepository for PgApprovalRepository {
     }
 
     async fn find_by_id(&self, id: ApprovalRequestId) -> Result<ApprovalRequest, TreasuryRepositoryError> {
-        let row = sqlx::query_as!(
-            ApprovalRequestRow,
+        let row = sqlx::query_as::<_, ApprovalRequestRow>(
             r#"
             SELECT id, requester_id, action_type, payload_json, required_approvals, current_approvals, status, created_at, expires_at
             FROM approval_requests
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(TreasuryRepositoryError::NotFound)?;
@@ -113,8 +112,7 @@ impl ApprovalRepository for PgApprovalRepository {
     }
 
     async fn list_pending(&self) -> Result<Vec<ApprovalRequest>, TreasuryRepositoryError> {
-        let rows = sqlx::query_as!(
-            ApprovalRequestRow,
+        let rows = sqlx::query_as::<_, ApprovalRequestRow>(
             r#"
             SELECT id, requester_id, action_type, payload_json, required_approvals, current_approvals, status, created_at, expires_at
             FROM approval_requests
@@ -132,14 +130,14 @@ impl ApprovalRepository for PgApprovalRepository {
         let mut tx = self.pool.begin().await?;
 
         // Insert signature
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO approval_signatures (request_id, admin_id)
             VALUES ($1, $2)
             "#,
-            request_id.0,
-            admin_id,
         )
+        .bind(request_id.0)
+        .bind(admin_id)
         .execute(&mut *tx)
         .await
         .map_err(|e| match e {
@@ -150,8 +148,7 @@ impl ApprovalRepository for PgApprovalRepository {
         })?;
 
         // Update current approvals count & check status transition
-        let row = sqlx::query_as!(
-            ApprovalRequestRow,
+        let row = sqlx::query_as::<_, ApprovalRequestRow>(
             r#"
             UPDATE approval_requests
             SET current_approvals = current_approvals + 1,
@@ -159,8 +156,8 @@ impl ApprovalRepository for PgApprovalRepository {
             WHERE id = $1 AND status = 'pending'
             RETURNING id, requester_id, action_type, payload_json, required_approvals, current_approvals, status, created_at, expires_at
             "#,
-            request_id.0,
         )
+        .bind(request_id.0)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(TreasuryRepositoryError::NotFound)?;

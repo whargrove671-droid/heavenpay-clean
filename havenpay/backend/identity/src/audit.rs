@@ -96,19 +96,19 @@ impl AuditRepository for PgAuditRepository {
         let actor = entry.actor_id.map(|u| u.0);
         let ip_str = entry.ip_address.as_deref();
 
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO audit_logs (id, actor_id, action, resource, details, ip_address, created_at)
             VALUES ($1, $2, $3, $4, $5, $6::inet, $7)
             "#,
-            entry.id,
-            actor,
-            entry.action,
-            entry.resource,
-            entry.details,
-            ip_str,
-            entry.created_at,
         )
+        .bind(entry.id)
+        .bind(actor)
+        .bind(&entry.action)
+        .bind(&entry.resource)
+        .bind(&entry.details)
+        .bind(ip_str)
+        .bind(entry.created_at)
         .execute(&self.pool)
         .await
         .map_err(RepositoryError::Database)?;
@@ -132,8 +132,7 @@ impl AuditRepository for PgAuditRepository {
             created_at: chrono::DateTime<chrono::Utc>,
         }
 
-        let rows = sqlx::query_as!(
-            Row,
+        let rows = sqlx::query_as::<_, Row>(
             r#"
             SELECT
                 id, actor_id, action, resource, details,
@@ -143,9 +142,9 @@ impl AuditRepository for PgAuditRepository {
             ORDER BY created_at DESC
             LIMIT $1 OFFSET $2
             "#,
-            limit,
-            offset,
         )
+        .bind(limit)
+        .bind(offset)
         .fetch_all(&self.pool)
         .await
         .map_err(RepositoryError::Database)?;
