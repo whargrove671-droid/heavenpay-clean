@@ -78,6 +78,11 @@ impl ApiError {
     pub fn invalid_request(message: impl Into<String>) -> Self {
         Self::client(ErrorCode::InvalidRequest, message)
     }
+
+    /// Convenience: 533 / 503 Service Unavailable.
+    pub fn service_unavailable(message: impl Into<String>) -> Self {
+        Self::client(ErrorCode::ServiceUnavailable, message)
+    }
 }
 
 impl IntoResponse for ApiError {
