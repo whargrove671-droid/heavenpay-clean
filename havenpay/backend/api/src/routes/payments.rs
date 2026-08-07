@@ -23,6 +23,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/payments/invoices/:hash", get(get_invoice))
         .route("/v1/payments/pay", post(send_payment))
         .route("/v1/payments/history", get(get_payment_history))
+        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware))
         .route_layer(axum::middleware::from_fn(auth_middleware));
 
     protected_routes
