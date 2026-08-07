@@ -12,12 +12,10 @@ use std::sync::Arc;
 
 use chrono::{Duration, Utc};
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 use webauthn_rs::prelude::Passkey;
 
 use crate::{
     domain::{
-        device::Device,
         session::Session,
         user::{User, UserId},
     },

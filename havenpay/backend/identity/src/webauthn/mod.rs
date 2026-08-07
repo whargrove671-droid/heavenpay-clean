@@ -101,8 +101,6 @@ impl WebAuthnManager {
         user_id: UserId,
         display_name: &str,
     ) -> Result<(String, String), WebAuthnError> {
-        let user_unique_id = user_id.0.as_bytes().to_vec();
-
         let (ccr, reg_state) = self
             .webauthn
             .start_passkey_registration(
@@ -118,7 +116,6 @@ impl WebAuthnManager {
         let state_json = serde_json::to_string(&reg_state)
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
 
-        drop(user_unique_id); // used via user_id.0
         Ok((options_json, state_json))
     }
 
