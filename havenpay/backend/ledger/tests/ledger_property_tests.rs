@@ -82,7 +82,7 @@ proptest! {
 
     #[test]
     fn property_zero_or_negative_amount_lines_rejected(
-        amount in 1i64..100_000,
+        _amount in 1i64..100_000,
     ) {
         let acc1 = AccountId(Uuid::new_v4());
         let acc2 = AccountId(Uuid::new_v4());
