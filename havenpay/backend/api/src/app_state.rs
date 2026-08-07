@@ -83,6 +83,13 @@ impl AppState {
             .expect("ledger service not initialized")
     }
 
+    pub fn ledger_service(&self) -> Result<&LedgerService, crate::errors::ApiError> {
+        self.inner
+            .ledger
+            .as_ref()
+            .ok_or_else(|| crate::errors::ApiError::service_unavailable("ledger service unavailable".to_string()))
+    }
+
     /// Returns a reference to the payments service.
     pub fn payments(&self) -> &PaymentService {
         self.inner
@@ -91,11 +98,25 @@ impl AppState {
             .expect("payments service not initialized")
     }
 
+    pub fn payments_service(&self) -> Result<&PaymentService, crate::errors::ApiError> {
+        self.inner
+            .payments
+            .as_ref()
+            .ok_or_else(|| crate::errors::ApiError::service_unavailable("payments service unavailable".to_string()))
+    }
+
     /// Returns a reference to the treasury service.
     pub fn treasury(&self) -> &TreasuryService {
         self.inner
             .treasury
             .as_ref()
             .expect("treasury service not initialized")
+    }
+
+    pub fn treasury_service(&self) -> Result<&TreasuryService, crate::errors::ApiError> {
+        self.inner
+            .treasury
+            .as_ref()
+            .ok_or_else(|| crate::errors::ApiError::service_unavailable("treasury service unavailable".to_string()))
     }
 }
