@@ -1,0 +1,125 @@
+//! Lightning payment HTTP routes — invoice creation, status lookup, outbound payments, history.
+
+use axum::{
+    extract::{Extension, Path, State},
+    http::StatusCode,
+    routing::{get, post},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    app_state::AppState,
+    errors::ApiError,
+    middleware::auth::{auth_middleware, CurrentUser},
+};
+use havenpay_payments::{Invoice, Payment};
+
+/// Build the payments router.
+pub fn router() -> Router<AppState> {
+    let protected_routes = Router::new()
+        .route("/v1/payments/invoices", post(create_invoice))
+        .route("/v1/payments/invoices/:hash", get(get_invoice))
+        .route("/v1/payments/pay", post(send_payment))
+        .route("/v1/payments/history", get(get_payment_history))
+        .layer(axum::middleware::from_fn(auth_middleware));
+
+    protected_routes
+}
+
+// Request / Response DTOs
+
+#[derive(Debug, Deserialize)]
+struct CreateInvoiceRequest {
+    amount_msat: u64,
+    description: String,
+    expiry_secs: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SendPaymentRequest {
+    bolt11: String,
+    amount_msat: u64,
+    idempotency_key: Uuid,
+}
+
+#[derive(Debug, Serialize)]
+struct HistoryResponse {
+    invoices: Vec<Invoice>,
+    payments: Vec<Payment>,
+}
+
+// Handlers
+
+async fn create_invoice(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Json(body): Json<CreateInvoiceRequest>,
+) -> Result<(StatusCode, Json<Invoice>), ApiError> {
+    let expiry = body.expiry_secs.unwrap_or(3600); // 1 hour default
+
+    let invoice = state
+        .payments()
+        .create_deposit_invoice(
+            current_user.user_id.0,
+            body.amount_msat,
+            body.description,
+            expiry,
+        )
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    Ok((StatusCode::CREATED, Json(invoice)))
+}
+
+async fn get_invoice(
+    State(state): State<AppState>,
+    Path(hash): Path<String>,
+) -> Result<Json<Invoice>, ApiError> {
+    let invoice = state
+        .payments()
+        .get_invoice(&hash)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    Ok(Json(invoice))
+}
+
+async fn send_payment(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Json(body): Json<SendPaymentRequest>,
+) -> Result<(StatusCode, Json<Payment>), ApiError> {
+    let payment = state
+        .payments()
+        .send_payment(
+            current_user.user_id.0,
+            body.bolt11,
+            body.amount_msat,
+            body.idempotency_key,
+        )
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    Ok((StatusCode::CREATED, Json(payment)))
+}
+
+async fn get_payment_history(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Result<Json<HistoryResponse>, ApiError> {
+    let invoices = state
+        .payments()
+        .list_user_invoices(current_user.user_id.0)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    let payments = state
+        .payments()
+        .list_user_payments(current_user.user_id.0)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    Ok(Json(HistoryResponse { invoices, payments }))
+}
