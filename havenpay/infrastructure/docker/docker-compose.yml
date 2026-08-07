@@ -6,6 +6,35 @@
 # =============================================================================
 
 services:
+  # ---------- HavenPay API ----------
+  api:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: havenpay-api
+    restart: unless-stopped
+    ports:
+      - "${HAVENPAY__SERVER__PORT:-3000}:3000"
+    environment:
+      HAVENPAY__DATABASE__URL: "postgres://havenpay:${POSTGRES_PASSWORD}@postgres:5432/havenpay"
+      HAVENPAY__SERVER__HOST: "0.0.0.0"
+      HAVENPAY__SERVER__PORT: "3000"
+      HAVENPAY__SERVER__ENVIRONMENT: "${HAVENPAY__SERVER__ENVIRONMENT:-development}"
+      HAVENPAY__WEBAUTHN__RP_ORIGIN: "${HAVENPAY__WEBAUTHN__RP_ORIGIN:-http://localhost:3000}"
+      HAVENPAY__WEBAUTHN__RP_ID: "${HAVENPAY__WEBAUTHN__RP_ID:-localhost}"
+      RUST_LOG: "${RUST_LOG:-info}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   # ---------- PostgreSQL ----------
   postgres:
     image: postgres:15-alpine
