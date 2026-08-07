@@ -21,7 +21,7 @@ pub enum PaymentRepositoryError {
 pub trait InvoiceRepository: Send + Sync {
     async fn create(&self, invoice: &Invoice) -> Result<(), PaymentRepositoryError>;
     async fn find_by_hash(&self, payment_hash: &str) -> Result<Invoice, PaymentRepositoryError>;
-    async fn mark_settled(&self, payment_hash: &str) -> Result<(), PaymentRepositoryError>;
+    async fn mark_settled(&self, payment_hash: &str) -> Result<Invoice, PaymentRepositoryError>;
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError>;
 }
 
@@ -126,24 +126,21 @@ impl InvoiceRepository for PgInvoiceRepository {
         row.try_into()
     }
 
-    async fn mark_settled(&self, payment_hash: &str) -> Result<(), PaymentRepositoryError> {
-        let rows = sqlx::query(
+    async fn mark_settled(&self, payment_hash: &str) -> Result<Invoice, PaymentRepositoryError> {
+        let row = sqlx::query_as::<_, InvoiceRow>(
             r#"
             UPDATE invoices
             SET status = 'settled', settled_at = now()
             WHERE payment_hash = $1 AND status = 'pending'
+            RETURNING id, user_id, payment_hash, bolt11, amount_msat, status, description, expires_at, created_at, settled_at
             "#,
         )
         .bind(payment_hash)
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?
-        .rows_affected();
+        .ok_or(PaymentRepositoryError::NotFound)?;
 
-        if rows == 0 {
-            return Err(PaymentRepositoryError::NotFound);
-        }
-
-        Ok(())
+        row.try_into()
     }
 
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError> {
