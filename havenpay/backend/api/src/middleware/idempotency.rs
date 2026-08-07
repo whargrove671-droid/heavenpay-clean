@@ -62,7 +62,7 @@ pub async fn idempotency_middleware(
     let user_id = parts
         .extensions
         .get::<crate::middleware::auth::CurrentUser>()
-        .map(|u| u.user.id.0);
+        .map(|u| u.user_id.0);
 
     let body_bytes = match body::to_bytes(req_body, 1_048_576).await {
         Ok(bytes) => bytes,

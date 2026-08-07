@@ -1,7 +1,7 @@
 //! Ledger HTTP routes — chart of accounts, journal entries, balance projections, reconciliation.
 
 use axum::{
-    extract::{Path, State},
+    extract::{Extension, Path, State},
     http::StatusCode,
     routing::{get, post},
     Json, Router,
@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::{
     app_state::AppState,
     errors::ApiError,
-    middleware::{auth::auth_middleware, rbac::RequireAdmin},
+    middleware::{auth::{auth_middleware, CurrentUser}, rbac::RequireAdmin},
 };
 use havenpay_ledger::{
     Account, AccountId, AccountType, EntryDirection, JournalEntry, Money,
@@ -68,7 +68,7 @@ struct BalanceResponse {
 // Handlers
 
 async fn list_accounts(
-    current_user: CurrentUser,
+    Extension(current_user): Extension<CurrentUser>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Account>>, ApiError> {
     let accounts = state
@@ -80,7 +80,7 @@ async fn list_accounts(
     if current_user.roles.contains(&havenpay_identity::domain::role::Role::Admin) {
         Ok(Json(accounts))
     } else {
-        let user_code = format!("2000-{}", current_user.user.id);
+        let user_code = format!("2000-{}", current_user.user_id.0);
         let user_accounts: Vec<Account> = accounts
             .into_iter()
             .filter(|a| a.code == user_code || a.code == "2000")
@@ -141,7 +141,7 @@ async fn post_journal_entry(
 }
 
 async fn get_account_balance(
-    current_user: CurrentUser,
+    Extension(current_user): Extension<CurrentUser>,
     State(state): State<AppState>,
     Path(account_id_str): Path<String>,
 ) -> Result<Json<BalanceResponse>, ApiError> {
@@ -157,7 +157,7 @@ async fn get_account_balance(
         let target_account = accounts.iter().find(|a| a.id.0 == uuid);
 
         if let Some(acc) = target_account {
-            let expected_user_code = format!("2000-{}", current_user.user.id);
+            let expected_user_code = format!("2000-{}", current_user.user_id.0);
             if acc.code != expected_user_code && acc.code != "2000" {
                 return Err(ApiError::client(
                     havenpay_common::ErrorCode::Forbidden,
