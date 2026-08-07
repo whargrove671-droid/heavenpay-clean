@@ -74,10 +74,7 @@ pub async fn rate_limit_middleware(
         .unwrap_or("127.0.0.1")
         .to_string();
 
-    let rate_limiter = RateLimiter::new(
-        state.config().rate_limit.max_attempts,
-        state.config().rate_limit.window_secs,
-    );
+    let rate_limiter = state.rate_limiter();
 
     match rate_limiter.check_and_record(&client_ip) {
         Ok(()) => next.run(request).await,
