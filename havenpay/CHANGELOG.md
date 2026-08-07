@@ -5,7 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-08-07
+
+### Added
+- **Production Architectural Hardening**:
+  - Transactional Outbox Dead-Letter Queue (`DeadLetter` status) for isolating poison events when retries are exhausted.
+  - Outbox Publisher exponential backoff strategy (`compute_exponential_backoff`), retry tracking, and failure metric logging.
+  - Composite SHA-256 Idempotency Key request signatures (`HTTP Method + Path + Body Hash + User ID`) preventing cross-endpoint key collisions.
+  - Strongly typed `EventEnvelope` and `EventMetadata` supporting schema versioning (`schema_version`), correlation IDs (`correlation_id`), causation tracking (`causation_id`), and producer tags.
+  - CQRS projection sequence range replaying (`replay_from_sequence`) and zero-downtime snapshotting (`take_snapshot` / `restore_snapshot`).
+  - OpenTelemetry W3C trace context header injection & extraction helpers (`inject_trace_context`, `extract_trace_context`).
+- **Platform Verification Suite (`tests/verification`)**:
+  - Dedicated testing directory hierarchy: `tests/unit`, `tests/integration`, `tests/property`, `tests/load`, `tests/chaos`, `tests/verification`.
+  - Full Event Replay verification suite (`event_replay_verification.rs`) proving zero balance divergence across high-volume event streams.
+  - Projection Rebuild & Snapshot Recovery suite (`projection_rebuild_verification.rs`) testing cold-start projection recovery.
+  - Ledger Invariant Verification suite (`ledger_consistency_verification.rs`) proving double-entry equality across 3-legged entries and reversal transactions.
+  - Outbox DLQ Recovery suite (`outbox_recovery_verification.rs`) testing subscriber fault tolerance and poison message routing.
+  - Disaster Recovery Reconciliation suite (`reconciliation_disaster_recovery_verification.rs`) proving financial accounting recovery after total node state loss.
+  - Complete operational testing guide (`docs/VERIFICATION.md`).
+- **Architecture Decision Records (ADRs 0001 - 0006)**:
+  - Formal ADR suite in `havenpay/docs/architecture/adr/`: Ledger Architecture (0001), Transactional Outbox (0002), Event Bus Abstraction (0003), Idempotency Middleware (0004), Application Service Layer (0005), and Platform Verification Suite (0006).
+
 ## [1.0.0] - 2026-08-07
+
 
 ### Added
 - Monorepo scaffold with Rust workspace (`api`, `common` crates)
