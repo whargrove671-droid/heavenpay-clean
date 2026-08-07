@@ -40,8 +40,10 @@ COMMENT ON TABLE outbox_events IS
 
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     key             UUID PRIMARY KEY,
+    http_method     VARCHAR(10) NOT NULL DEFAULT 'POST',
     request_path    VARCHAR(512) NOT NULL,
     request_hash    VARCHAR(64) NOT NULL,
+    user_id         UUID,
     status_code     SMALLINT NOT NULL,
     response_headers JSONB NOT NULL DEFAULT '{}',
     response_body   JSONB NOT NULL DEFAULT '{}',
