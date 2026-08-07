@@ -8,26 +8,37 @@ use std::sync::Arc;
 
 use crate::config::AppConfig;
 use havenpay_identity::IdentityService;
+use havenpay_ledger::LedgerService;
 use sqlx::PgPool;
 
 /// Shared, read-only application state available to all handlers.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AppState {
     inner: Arc<AppStateInner>,
 }
 
-#[derive(Debug)]
-struct AppStateInner {
+pub struct AppStateInner {
     pub db: PgPool,
     pub config: AppConfig,
     pub identity: IdentityService,
+    pub ledger: Option<LedgerService>,
 }
 
 impl AppState {
     /// Create a new `AppState`.
-    pub fn new(db: PgPool, config: AppConfig, identity: IdentityService) -> Self {
+    pub fn new(
+        db: PgPool,
+        config: AppConfig,
+        identity: IdentityService,
+        ledger: Option<LedgerService>,
+    ) -> Self {
         Self {
-            inner: Arc::new(AppStateInner { db, config, identity }),
+            inner: Arc::new(AppStateInner {
+                db,
+                config,
+                identity,
+                ledger,
+            }),
         }
     }
 
@@ -54,5 +65,13 @@ impl AppState {
     /// Returns a reference to the identity service.
     pub fn identity(&self) -> &IdentityService {
         &self.inner.identity
+    }
+
+    /// Returns a reference to the ledger service.
+    pub fn ledger(&self) -> &LedgerService {
+        self.inner
+            .ledger
+            .as_ref()
+            .expect("ledger service not initialized")
     }
 }

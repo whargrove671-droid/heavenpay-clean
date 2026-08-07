@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - RBAC middleware (`RequireAdmin` extractor) for role-based route authorization
 - Account recovery flow module (`generate_recovery_codes`, `PgRecoveryRepository`) and DB migration `20260807000003_recovery_codes.sql`
 - OpenAPI 3.1 specification auto-generation and Swagger UI route (`/api-docs`) via `utoipa`
-- `havenpay-ledger` crate (Phase 3 skeleton) for append-only double-entry accounting with `Money` minor-unit arithmetic, `JournalEntry`, `Account`, and DB migration `20260807000004_ledger_schema.sql`
+- `havenpay-ledger` crate (Phase 3 Accounting Engine): complete append-only double-entry ledger with `AccountRepository`, `PgAccountRepository`, `EntryRepository`, `PgEntryRepository`, `LedgerService`, `run_reconciliation` audit engine, property tests (`proptest`), REST API routes (`/v1/ledger/accounts`, `/v1/ledger/entries`, `/v1/ledger/accounts/:id/balance`, `/v1/ledger/reconcile`), and DB migration `20260807000004_ledger_schema.sql` with default system account seed data.
 - Docker Compose development stack (PostgreSQL 15, Redis 7, Prometheus, Grafana)
 - Multi-stage Dockerfile for production builds
 - GitHub Actions CI pipeline (format, lint, build, test, audit)

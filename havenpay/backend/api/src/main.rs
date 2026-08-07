@@ -85,12 +85,20 @@ async fn main() -> anyhow::Result<()> {
         webauthn,
     );
 
+    // Build ledger service with Postgres repositories.
+    let ledger = LedgerService::new(
+        Arc::new(havenpay_ledger::repository::account_repo::PgAccountRepository::new(db.clone())),
+        Arc::new(havenpay_ledger::repository::entry_repo::PgEntryRepository::new(db.clone())),
+        db.clone(),
+    );
+
     // Build shared application state.
-    let state = AppState::new(db.clone(), config.clone(), identity);
+    let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger));
 
     // Build the router with middleware layers.
     let app = health::router()
         .merge(routes::identity::router())
+        .merge(routes::ledger::router())
         .merge(openapi::swagger_router())
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))
