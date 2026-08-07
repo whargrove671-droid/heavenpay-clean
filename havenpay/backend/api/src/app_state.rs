@@ -26,6 +26,7 @@ pub struct AppStateInner {
     pub ledger: Option<LedgerService>,
     pub payments: Option<PaymentService>,
     pub treasury: Option<TreasuryService>,
+    pub rate_limiter: Arc<crate::middleware::rate_limit::RateLimiter>,
 }
 
 impl AppState {
@@ -38,6 +39,11 @@ impl AppState {
         payments: Option<PaymentService>,
         treasury: Option<TreasuryService>,
     ) -> Self {
+        let rate_limiter = Arc::new(crate::middleware::rate_limit::RateLimiter::new(
+            config.rate_limit.max_attempts,
+            config.rate_limit.window_secs,
+        ));
+
         Self {
             inner: Arc::new(AppStateInner {
                 db,
@@ -46,8 +52,14 @@ impl AppState {
                 ledger,
                 payments,
                 treasury,
+                rate_limiter,
             }),
         }
+    }
+
+    /// Returns a reference to the rate limiter.
+    pub fn rate_limiter(&self) -> &crate::middleware::rate_limit::RateLimiter {
+        &self.inner.rate_limiter
     }
 
     /// Returns a reference to the database connection pool.
