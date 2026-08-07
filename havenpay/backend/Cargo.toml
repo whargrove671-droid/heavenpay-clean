@@ -50,6 +50,7 @@ webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation"]
 
 # Cryptography
 openssl = { version = "0.10", features = ["vendored"] }
+openssl-sys = { version = "0.9", features = ["vendored"] }
 rand = "0.8"
 base64 = "0.22"
 sha2 = "0.10"
