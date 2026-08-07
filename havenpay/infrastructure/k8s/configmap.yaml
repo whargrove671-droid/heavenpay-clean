@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: havenpay-config
+  namespace: havenpay
+data:
+  HAVENPAY__ENVIRONMENT: "production"
+  HAVENPAY__SERVER__HOST: "0.0.0.0"
+  HAVENPAY__SERVER__PORT: "8080"
+  HAVENPAY__LOGGING__LEVEL: "info"
+  HAVENPAY__WEBAUTHN__RP_ID: "havenpay.io"
+  HAVENPAY__WEBAUTHN__RP_NAME: "HavenPay Production"
+  HAVENPAY__WEBAUTHN__RP_ORIGIN: "https://havenpay.io"
