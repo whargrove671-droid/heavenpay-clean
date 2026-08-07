@@ -86,20 +86,20 @@ impl PgDeviceRepository {
 #[async_trait]
 impl DeviceRepository for PgDeviceRepository {
     async fn create(&self, device: &Device) -> Result<(), RepositoryError> {
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO devices (id, user_id, name, status, aaguid, attestation_fmt, created_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             "#,
-            device.id.0,
-            device.user_id.0,
-            device.name,
-            device.status.as_str(),
-            device.aaguid,
-            device.attestation_fmt,
-            device.created_at,
-            device.updated_at,
         )
+        .bind(device.id.0)
+        .bind(device.user_id.0)
+        .bind(&device.name)
+        .bind(device.status.as_str())
+        .bind(&device.aaguid)
+        .bind(&device.attestation_fmt)
+        .bind(device.created_at)
+        .bind(device.updated_at)
         .execute(&self.pool)
         .await
         .map_err(RepositoryError::Database)?;
@@ -108,15 +108,14 @@ impl DeviceRepository for PgDeviceRepository {
     }
 
     async fn find_by_id(&self, id: DeviceId) -> Result<Device, RepositoryError> {
-        let row = sqlx::query_as!(
-            DeviceRow,
+        let row = sqlx::query_as::<_, DeviceRow>(
             r#"
             SELECT id, user_id, name, status, aaguid, attestation_fmt, last_used_at, created_at, updated_at
             FROM devices
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(RepositoryError::NotFound)?;
@@ -125,16 +124,15 @@ impl DeviceRepository for PgDeviceRepository {
     }
 
     async fn list_for_user(&self, user_id: UserId) -> Result<Vec<Device>, RepositoryError> {
-        let rows = sqlx::query_as!(
-            DeviceRow,
+        let rows = sqlx::query_as::<_, DeviceRow>(
             r#"
             SELECT id, user_id, name, status, aaguid, attestation_fmt, last_used_at, created_at, updated_at
             FROM devices
             WHERE user_id = $1
             ORDER BY created_at DESC
             "#,
-            user_id.0,
         )
+        .bind(user_id.0)
         .fetch_all(&self.pool)
         .await?;
 
@@ -147,16 +145,16 @@ impl DeviceRepository for PgDeviceRepository {
         aaguid: Option<String>,
         attestation_fmt: String,
     ) -> Result<(), RepositoryError> {
-        let rows_affected = sqlx::query!(
+        let rows_affected = sqlx::query(
             r#"
             UPDATE devices
             SET status = 'active', aaguid = $1, attestation_fmt = $2, updated_at = now()
             WHERE id = $3
             "#,
-            aaguid,
-            attestation_fmt,
-            id.0,
         )
+        .bind(&aaguid)
+        .bind(&attestation_fmt)
+        .bind(id.0)
         .execute(&self.pool)
         .await?
         .rows_affected();
@@ -169,14 +167,14 @@ impl DeviceRepository for PgDeviceRepository {
     }
 
     async fn revoke(&self, id: DeviceId) -> Result<(), RepositoryError> {
-        let rows_affected = sqlx::query!(
+        let rows_affected = sqlx::query(
             r#"
             UPDATE devices
             SET status = 'revoked', updated_at = now()
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .execute(&self.pool)
         .await?
         .rows_affected();
@@ -189,14 +187,14 @@ impl DeviceRepository for PgDeviceRepository {
     }
 
     async fn record_use(&self, id: DeviceId) -> Result<(), RepositoryError> {
-        sqlx::query!(
+        sqlx::query(
             r#"
             UPDATE devices
             SET last_used_at = now(), updated_at = now()
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .execute(&self.pool)
         .await?;
 

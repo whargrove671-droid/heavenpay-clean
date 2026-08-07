@@ -34,6 +34,8 @@ thiserror = { workspace = true }
 anyhow = { workspace = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
 
 [dev-dependencies]
 axum-test = "15"

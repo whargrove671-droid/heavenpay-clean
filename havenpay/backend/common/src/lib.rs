@@ -6,6 +6,9 @@
 
 pub mod event_bus;
 pub mod events;
+pub mod idempotency;
+pub mod outbox;
+pub mod outbox_publisher;
 pub mod repository;
 pub mod telemetry;
 

@@ -96,19 +96,19 @@ impl UserRepository for PgUserRepository {
             RepositoryError::Database(sqlx::Error::Decode(format!("roles serialization error: {e}").into()))
         })?;
 
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO users (id, display_name, status, roles, mfa_method, created_at, updated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
             "#,
-            user.id.0,
-            user.display_name,
-            user.status.as_str(),
-            roles,
-            user.mfa_method,
-            user.created_at,
-            user.updated_at,
         )
+        .bind(user.id.0)
+        .bind(&user.display_name)
+        .bind(user.status.as_str())
+        .bind(&roles)
+        .bind(&user.mfa_method)
+        .bind(user.created_at)
+        .bind(user.updated_at)
         .execute(&self.pool)
         .await
         .map_err(|e| match &e {
@@ -122,15 +122,14 @@ impl UserRepository for PgUserRepository {
     }
 
     async fn find_by_id(&self, id: UserId) -> Result<User, RepositoryError> {
-        let row = sqlx::query_as!(
-            UserRow,
+        let row = sqlx::query_as::<_, UserRow>(
             r#"
             SELECT id, display_name, status, roles, mfa_method, created_at, updated_at
             FROM users
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(RepositoryError::NotFound)?;
@@ -139,15 +138,15 @@ impl UserRepository for PgUserRepository {
     }
 
     async fn update_status(&self, id: UserId, status: UserStatus) -> Result<(), RepositoryError> {
-        let rows_affected = sqlx::query!(
+        let rows_affected = sqlx::query(
             r#"
             UPDATE users
             SET status = $1, updated_at = now()
             WHERE id = $2
             "#,
-            status.as_str(),
-            id.0,
         )
+        .bind(status.as_str())
+        .bind(id.0)
         .execute(&self.pool)
         .await?
         .rows_affected();

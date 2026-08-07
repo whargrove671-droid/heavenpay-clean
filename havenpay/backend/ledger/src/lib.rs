@@ -1,6 +1,7 @@
 //! HavenPay double-entry accounting ledger crate.
 
 pub mod domain;
+pub mod event_store;
 pub mod projections;
 pub mod repository;
 pub mod service;
