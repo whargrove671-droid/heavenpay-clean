@@ -82,12 +82,13 @@ async fn main() -> anyhow::Result<()> {
     );
 
     // Build identity service with Postgres repositories.
+    let credentials_repo = Arc::new(havenpay_identity::repository::PgCredentialRepository::new(db.clone()));
     let identity = IdentityService::new(
         Arc::new(PgUserRepository::new(db.clone())),
         Arc::new(PgDeviceRepository::new(db.clone())),
         Arc::new(PgSessionRepository::new(db.clone())),
         webauthn,
-    );
+    ).with_credentials(credentials_repo);
 
     // Build ledger service with Postgres repositories.
     let ledger = LedgerService::new(
@@ -112,15 +113,45 @@ async fn main() -> anyhow::Result<()> {
     // Build shared application state.
     let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger), Some(payments), Some(treasury));
 
+    // Configure CORS layer bound to RP origin.
+    let cors = tower_http::cors::CorsLayer::new()
+        .allow_origin(
+            config.webauthn.rp_origin
+                .parse::<tower_http::cors::AllowOrigin>()
+                .unwrap_or_else(|_| tower_http::cors::AllowOrigin::exact("http://localhost:3000".parse().unwrap())),
+        )
+        .allow_methods([
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::PUT,
+            axum::http::Method::DELETE,
+            axum::http::Method::OPTIONS,
+        ])
+        .allow_headers([
+            axum::http::header::AUTHORIZATION,
+            axum::http::header::CONTENT_TYPE,
+            axum::http::header::ACCEPT,
+            axum::http::HeaderName::from_static("idempotency-key"),
+        ])
+        .allow_credentials(true);
+
     // Build the router with middleware layers.
-    let app = health::router()
+    let mut router = health::router()
         .merge(routes::identity::router())
         .merge(routes::ledger::router())
         .merge(routes::payments::router())
-        .merge(routes::treasury::router())
-        .merge(openapi::swagger_router())
+        .merge(routes::treasury::router());
+
+    // Gate Swagger UI documentation in production
+    if config.server.environment != "production" {
+        router = router.merge(openapi::swagger_router());
+    }
+
+    let app = router
+        .layer(axum_mw::from_fn(middleware::security_headers::security_headers_middleware))
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))
+        .layer(cors)
         .layer(axum::Extension(state.clone()))
         .with_state(state);
 
