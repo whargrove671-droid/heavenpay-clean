@@ -51,6 +51,7 @@ webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation"]
 rand = "0.8"
 base64 = "0.22"
 sha2 = "0.10"
+hex = "0.4"
 
 # Internal crates
 havenpay-common = { path = "common" }

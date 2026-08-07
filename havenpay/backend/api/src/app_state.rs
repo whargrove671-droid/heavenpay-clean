@@ -2,11 +2,13 @@
 //!
 //! `AppState` is constructed once at startup and shared (via `Arc`) with all
 //! request handlers. It holds the database pool, resolved configuration, and
-//! build metadata. Domain services will be added here as the system grows.
+//! domain services. New services are added here as the system grows.
+
+use std::sync::Arc;
 
 use crate::config::AppConfig;
+use havenpay_identity::IdentityService;
 use sqlx::PgPool;
-use std::sync::Arc;
 
 /// Shared, read-only application state available to all handlers.
 #[derive(Debug, Clone)]
@@ -18,13 +20,14 @@ pub struct AppState {
 struct AppStateInner {
     pub db: PgPool,
     pub config: AppConfig,
+    pub identity: IdentityService,
 }
 
 impl AppState {
-    /// Create a new `AppState` wrapping the given pool and configuration.
-    pub fn new(db: PgPool, config: AppConfig) -> Self {
+    /// Create a new `AppState`.
+    pub fn new(db: PgPool, config: AppConfig, identity: IdentityService) -> Self {
         Self {
-            inner: Arc::new(AppStateInner { db, config }),
+            inner: Arc::new(AppStateInner { db, config, identity }),
         }
     }
 
@@ -46,5 +49,10 @@ impl AppState {
     /// Build commit SHA.
     pub fn build_sha(&self) -> &str {
         &self.inner.config.build.sha
+    }
+
+    /// Returns a reference to the identity service.
+    pub fn identity(&self) -> &IdentityService {
+        &self.inner.identity
     }
 }

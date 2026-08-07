@@ -39,7 +39,7 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
-*.iml
+*.iml 
 
 # Coverage
 coverage/
