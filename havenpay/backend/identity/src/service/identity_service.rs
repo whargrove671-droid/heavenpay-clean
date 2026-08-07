@@ -64,6 +64,7 @@ pub struct IdentityService {
     devices: Arc<dyn DeviceRepository>,
     sessions: Arc<dyn SessionRepository>,
     webauthn: Arc<WebAuthnManager>,
+    audit: Option<Arc<dyn crate::audit::AuditRepository>>,
 }
 
 impl IdentityService {
@@ -78,6 +79,28 @@ impl IdentityService {
             devices,
             sessions,
             webauthn,
+            audit: None,
+        }
+    }
+
+    pub fn with_audit(mut self, audit: Arc<dyn crate::audit::AuditRepository>) -> Self {
+        self.audit = Some(audit);
+        self
+    }
+
+    async fn record_audit(
+        &self,
+        actor_id: Option<UserId>,
+        event: crate::audit::AuditEventKind,
+        resource: Option<String>,
+        details: Option<serde_json::Value>,
+        ip_address: Option<String>,
+    ) {
+        if let Some(audit) = &self.audit {
+            let record = crate::audit::AuditRecord::new(actor_id, event, resource, details, ip_address);
+            if let Err(e) = audit.record(&record).await {
+                tracing::error!(error = %e, "failed to record audit log");
+            }
         }
     }
 
@@ -307,8 +330,29 @@ impl IdentityService {
             return Err(IdentityError::NotFound);
         }
         self.devices.revoke(device_id).await?;
+        self.record_audit(
+            Some(user_id),
+            crate::audit::AuditEventKind::DeviceRevoked,
+            Some(format!("device:{}", device_id)),
+            None,
+            None,
+        )
+        .await;
         tracing::info!(user_id = %user_id, device_id = %device_id, "device revoked");
         Ok(())
+    }
+
+    /// List audit log records with pagination.
+    pub async fn list_audit_logs(
+        &self,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<crate::audit::AuditRecord>, IdentityError> {
+        if let Some(audit) = &self.audit {
+            Ok(audit.list(limit, offset).await?)
+        } else {
+            Ok(vec![])
+        }
     }
 }
 
