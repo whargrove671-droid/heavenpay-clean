@@ -38,6 +38,8 @@ pub enum ErrorCode {
     InternalError,
     /// A required downstream service is unavailable.
     ServiceUnavailable,
+    /// Account balance is insufficient to process the payment or withdrawal.
+    InsufficientFunds,
 }
 
 impl fmt::Display for ErrorCode {
@@ -51,6 +53,7 @@ impl fmt::Display for ErrorCode {
             Self::RateLimited => write!(f, "RATE_LIMITED"),
             Self::InternalError => write!(f, "INTERNAL_ERROR"),
             Self::ServiceUnavailable => write!(f, "SERVICE_UNAVAILABLE"),
+            Self::InsufficientFunds => write!(f, "INSUFFICIENT_FUNDS"),
         }
     }
 }
@@ -67,6 +70,7 @@ impl ErrorCode {
             Self::RateLimited => 429,
             Self::InternalError => 500,
             Self::ServiceUnavailable => 503,
+            Self::InsufficientFunds => 400,
         }
     }
 }

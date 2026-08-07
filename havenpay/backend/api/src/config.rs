@@ -49,6 +49,10 @@ impl Default for RateLimitConfig {
 /// HTTP server settings.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ServerConfig {
+    /// Environment (e.g. `development`, `staging`, `production`).
+    #[serde(default = "default_environment")]
+    pub environment: String,
+
     /// Bind address (default: `0.0.0.0`).
     #[serde(default = "default_host")]
     pub host: String,
@@ -56,6 +60,10 @@ pub struct ServerConfig {
     /// Bind port (default: `3000`).
     #[serde(default = "default_port")]
     pub port: u16,
+}
+
+fn default_environment() -> String {
+    "development".to_string()
 }
 
 /// PostgreSQL connection settings.
