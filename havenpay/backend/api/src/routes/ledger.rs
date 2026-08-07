@@ -71,7 +71,7 @@ async fn list_accounts(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Account>>, ApiError> {
     let accounts = state
-        .ledger()
+        .ledger_service()?
         .list_accounts()
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -94,7 +94,7 @@ async fn create_account(
     };
 
     let account = state
-        .ledger()
+        .ledger_service()?
         .create_account(body.code, body.name, account_type, body.currency)
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -122,7 +122,7 @@ async fn post_journal_entry(
     }
 
     let entry = state
-        .ledger()
+        .ledger_service()?
         .post_transaction(body.idempotency_key, body.description, parsed_lines)
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -139,7 +139,7 @@ async fn get_account_balance(
         .map_err(|_| ApiError::invalid_request("invalid account UUID"))?;
 
     let balance = state
-        .ledger()
+        .ledger_service()?
         .get_account_balance(AccountId(uuid))
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -155,7 +155,7 @@ async fn run_reconciliation(
     State(state): State<AppState>,
 ) -> Result<Json<havenpay_ledger::service::reconciliation::ReconciliationReport>, ApiError> {
     let report = state
-        .ledger()
+        .ledger_service()?
         .run_reconciliation()
         .await
         .map_err(|e| ApiError::internal(e))?;
