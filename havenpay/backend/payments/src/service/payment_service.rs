@@ -104,13 +104,15 @@ impl PaymentService {
 
     /// Process settlement of an inbound invoice and post financial entry to ledger.
     pub async fn process_settlement(&self, payment_hash: &str) -> Result<(), PaymentServiceError> {
-        let invoice = self.invoices.find_by_hash(payment_hash).await?;
-
-        if invoice.status == InvoiceStatus::Settled {
-            return Ok(());
+        if let Err(e) = self.invoices.mark_settled(payment_hash).await {
+            match e {
+                crate::repository::invoice_repo::PaymentRepositoryError::NotFound => {
+                    // Invoice is already settled or not pending — skip posting ledger credit
+                    return Ok(());
+                }
+                other => return Err(other.into()),
+            }
         }
-
-        self.invoices.mark_settled(payment_hash).await?;
         tracing::info!(payment_hash = %payment_hash, "marked invoice settled");
 
         // If ledger service is configured, post double-entry transaction
