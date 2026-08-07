@@ -100,16 +100,21 @@ async fn send_payment(
     Extension(current_user): Extension<CurrentUser>,
     Json(body): Json<SendPaymentRequest>,
 ) -> Result<(StatusCode, Json<Payment>), ApiError> {
-    // HAVEN-HIGH-02: Enforce ledger liability balance check
+    // HAVEN-HIGH-02 & SEC-08: Enforce ledger liability balance check including estimated max fee
     if let Ok(ledger) = state.ledger_service() {
-        let user_id = havenpay_common::types::UserId(current_user.user_id.0);
+        let user_id = current_user.user_id.0;
         if let Ok(account) = ledger.get_user_account(user_id).await {
-            let balance_sats = ledger.get_account_balance(account.id).await.unwrap_or(0);
-            let req_sats = body.amount_msat / 1000;
-            if balance_sats < req_sats as i64 {
+            let balance_sats = ledger
+                .get_account_balance(account.id)
+                .await
+                .map(|m| m.amount())
+                .unwrap_or(0);
+            let req_sats = (body.amount_msat / 1000) as i64;
+            let max_fee_sats = (req_sats * 1) / 100 + 10; // 1% max estimated fee + 10 sat buffer
+            if balance_sats < (req_sats + max_fee_sats) {
                 return Err(ApiError::client(
                     havenpay_common::ErrorCode::InsufficientFunds,
-                    "insufficient liability account balance for payout".to_string(),
+                    "insufficient liability account balance for payout including estimated fees".to_string(),
                 ));
             }
         }
