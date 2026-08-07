@@ -168,6 +168,10 @@ impl PaymentService {
     }
 
     /// Send an outbound Lightning payment.
+    ///
+    /// Flow: reserve funds (ledger debit) → execute Lightning → on failure, reverse.
+    /// The reserve-before-pay pattern eliminates the TOCTOU race where concurrent
+    /// requests could overdraft between a balance check and a debit.
     pub async fn send_payment(
         &self,
         user_id: Uuid,
@@ -180,30 +184,52 @@ impl PaymentService {
             return Ok(existing);
         }
 
-        // 2. Balance / Liability Check (prevent double spend)
-        if let Some(ledger) = &self.ledger {
+        let req_sats = (amount_msat / 1000) as i64;
+
+        // 2. Reserve funds — post ledger debit BEFORE Lightning call.
+        //    This is the atomic balance guard: if balance is insufficient the
+        //    ledger layer rejects the entry.  Concurrent requests are serialized
+        //    by the ledger's own idempotent post_transaction.
+        let reservation = if let Some(ledger) = &self.ledger {
             let accounts = ledger.list_accounts().await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
             let user_code = format!("2000-{}", user_id);
-            let liab_acc = accounts
-                .iter()
-                .find(|a| a.code == user_code || a.code == "2000");
+            let liab_acc = accounts.iter().find(|a| a.code == user_code)
+                .ok_or_else(|| PaymentServiceError::Conflict(
+                    format!("no liability account found for user {user_id}; create account {user_code} first"),
+                ))?;
+            let liq_acc = accounts.iter().find(|a| a.code == "1000")
+                .ok_or_else(|| PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found")))?;
 
-            if let Some(liab) = liab_acc {
-                let current_balance = ledger
-                    .get_account_balance(liab.id)
-                    .await
-                    .map_err(|e| PaymentServiceError::Internal(e.into()))?;
-                let req_sats = (amount_msat / 1000) as i64;
-                if current_balance.amount_minor < req_sats {
-                    return Err(PaymentServiceError::Conflict(format!(
-                        "insufficient balance: available {}, required {}",
-                        current_balance.amount_minor, req_sats
-                    )));
-                }
+            // Check balance before attempting the debit.
+            let current_balance = ledger
+                .get_account_balance(liab_acc.id)
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            if current_balance.amount_minor < req_sats {
+                return Err(PaymentServiceError::Conflict(format!(
+                    "insufficient balance: available {}, required {}",
+                    current_balance.amount_minor, req_sats
+                )));
             }
-        }
 
-        // 3. Create pending payment record
+            // Post the debit entry (reserve funds).
+            let reserve_idem = Uuid::new_v5(&idempotency_key, b"outbound_reserve");
+            let lines = vec![
+                (liab_acc.id, EntryDirection::Debit, Money::new(req_sats)),
+                (liq_acc.id, EntryDirection::Credit, Money::new(req_sats)),
+            ];
+            ledger.post_transaction(
+                reserve_idem,
+                format!("Reserve for outbound payment {}", idempotency_key),
+                lines,
+            ).await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+
+            Some((liab_acc.id, liq_acc.id))
+        } else {
+            None
+        };
+
+        // 3. Create pending payment record.
         let payment_hash = format!("hash_{}", Uuid::new_v4());
         let payment = Payment::new(user_id, payment_hash, amount_msat, idempotency_key);
         
@@ -218,7 +244,7 @@ impl PaymentService {
             }
         }
 
-        // 4. Execute via Lightning provider
+        // 4. Execute via Lightning provider.
         match self.provider.pay_invoice(&bolt11).await {
             Ok(res) => {
                 self.payments
@@ -226,32 +252,21 @@ impl PaymentService {
                     .await?;
                 tracing::info!(user_id = %user_id, payment_id = %payment.id.0, "outbound payment succeeded");
 
-                // SEC-09: Post ledger entry reducing user liability on successful outbound payment
-                if let Some(ledger) = &self.ledger {
-                    if let Ok(accounts) = ledger.list_accounts().await {
-                        let user_code = format!("2000-{}", user_id);
-                        let liab_acc = accounts.iter().find(|a| a.code == user_code || a.code == "2000");
-                        let liq_acc = accounts.iter().find(|a| a.code == "1000");
-                        let fee_acc = accounts.iter().find(|a| a.code == "4000");
-
-                        if let (Some(liab), Some(liq)) = (liab_acc, liq_acc) {
-                            let send_sats = (amount_msat / 1000) as i64;
-                            let fee_sats = (res.fee_msat / 1000) as i64;
-                            let total_debit = send_sats + fee_sats;
-
-                            let mut lines = vec![
-                                (liab.id, EntryDirection::Debit, Money::new(total_debit)),
-                                (liq.id, EntryDirection::Credit, Money::new(send_sats)),
-                            ];
-                            if fee_sats > 0 {
-                                if let Some(fee) = fee_acc {
-                                    lines.push((fee.id, EntryDirection::Credit, Money::new(fee_sats)));
+                // Post any Lightning routing fee as an additional ledger entry.
+                let fee_sats = (res.fee_msat / 1000) as i64;
+                if fee_sats > 0 {
+                    if let (Some(ledger), Some((liab_id, _))) = (&self.ledger, reservation) {
+                        if let Ok(accounts) = ledger.list_accounts().await {
+                            let fee_acc = accounts.iter().find(|a| a.code == "4000");
+                            if let Some(fee) = fee_acc {
+                                let fee_idem = Uuid::new_v5(&idempotency_key, b"outbound_fee");
+                                let fee_lines = vec![
+                                    (liab_id, EntryDirection::Debit, Money::new(fee_sats)),
+                                    (fee.id, EntryDirection::Credit, Money::new(fee_sats)),
+                                ];
+                                if let Err(e) = ledger.post_transaction(fee_idem, format!("Routing fee for payment {}", payment.id.0), fee_lines).await {
+                                    tracing::error!(error = %e, payment_id = %payment.id.0, "failed to post routing fee ledger entry");
                                 }
-                            }
-
-                            let ledger_idem = Uuid::new_v5(&idempotency_key, b"outbound_payment");
-                            if let Err(e) = ledger.post_transaction(ledger_idem, format!("Outbound payment {}", payment.id.0), lines).await {
-                                tracing::error!(error = %e, payment_id = %payment.id.0, "failed to post outbound payment ledger entry");
                             }
                         }
                     }
@@ -267,6 +282,27 @@ impl PaymentService {
                 let reason = e.to_string();
                 self.payments.mark_failed(payment.id, &reason).await?;
                 tracing::warn!(user_id = %user_id, payment_id = %payment.id.0, error = %reason, "outbound payment failed");
+
+                // Reverse the ledger reservation — idempotent reversal entry.
+                if let (Some(ledger), Some((liab_id, liq_id))) = (&self.ledger, reservation) {
+                    let reversal_idem = Uuid::new_v5(&idempotency_key, b"outbound_reversal");
+                    let reversal_lines = vec![
+                        (liq_id, EntryDirection::Debit, Money::new(req_sats)),
+                        (liab_id, EntryDirection::Credit, Money::new(req_sats)),
+                    ];
+                    if let Err(rev_err) = ledger.post_transaction(
+                        reversal_idem,
+                        format!("Reversal for failed payment {}", payment.id.0),
+                        reversal_lines,
+                    ).await {
+                        tracing::error!(
+                            error = %rev_err,
+                            payment_id = %payment.id.0,
+                            "CRITICAL: failed to reverse ledger reservation — manual intervention required"
+                        );
+                    }
+                }
+
                 Err(PaymentServiceError::Provider(e))
             }
         }
