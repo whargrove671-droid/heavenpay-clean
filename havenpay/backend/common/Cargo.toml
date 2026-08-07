@@ -18,3 +18,4 @@ tracing-opentelemetry = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }
 async-trait = { workspace = true }
+sqlx = { workspace = true }
