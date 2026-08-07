@@ -9,6 +9,12 @@ use crate::domain::{account::AccountId, money::Money};
 #[serde(transparent)]
 pub struct EntryId(pub Uuid);
 
+impl std::fmt::Display for EntryId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
 /// Direction of an entry line in a journal transaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

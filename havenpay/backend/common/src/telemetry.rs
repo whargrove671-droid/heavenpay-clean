@@ -1,11 +1,11 @@
 //! OpenTelemetry and structured tracing subscriber setup for HavenPay.
 
-use opentelemetry::{global, KeyValue};
+use opentelemetry::{global, trace::TracerProvider, KeyValue};
 use opentelemetry_sdk::{
     trace::{Config, Sampler, Tracer},
     Resource,
 };
-use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Layer};
+use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 /// Telemetry configuration options.
 #[derive(Debug, Clone)]

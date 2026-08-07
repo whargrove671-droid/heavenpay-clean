@@ -3,7 +3,6 @@
 use crate::events::DomainEvent;
 use async_trait::async_trait;
 use tokio::sync::broadcast;
-use std::sync::Arc;
 
 /// Error type for event bus publishing/subscription.
 #[derive(Debug, thiserror::Error)]
