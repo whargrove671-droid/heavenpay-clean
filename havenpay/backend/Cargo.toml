@@ -1,5 +1,5 @@
 [workspace]
-members = ["api", "common"]
+members = ["api", "common", "identity"]
 resolver = "2"
 
 [workspace.package]
@@ -41,5 +41,17 @@ dotenvy = "0.15"
 thiserror = "1"
 anyhow = "1"
 
+# Async trait support
+async-trait = "0.1"
+
+# WebAuthn / Passkeys
+webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation"] }
+
+# Cryptography
+rand = "0.8"
+base64 = "0.22"
+sha2 = "0.10"
+
 # Internal crates
 havenpay-common = { path = "common" }
+havenpay-identity = { path = "identity" }
