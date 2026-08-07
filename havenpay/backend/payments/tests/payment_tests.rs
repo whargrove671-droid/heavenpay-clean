@@ -1,0 +1,163 @@
+use std::sync::Arc;
+use havenpay_payments::{
+    provider::MockLightningProvider,
+    repository::{
+        invoice_repo::InvoiceRepository,
+        payment_repo::PaymentRepository,
+    },
+    domain::{invoice::Invoice, payment::Payment},
+    PaymentService,
+};
+use uuid::Uuid;
+
+// Mock memory repositories for testing
+#[derive(Default)]
+struct MemoryInvoiceRepo {
+    invoices: std::sync::Mutex<Vec<Invoice>>,
+}
+
+#[async_trait::async_trait]
+impl InvoiceRepository for MemoryInvoiceRepo {
+    async fn create(&self, invoice: &Invoice) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        self.invoices.lock().unwrap().push(invoice.clone());
+        Ok(())
+    }
+
+    async fn find_by_hash(&self, payment_hash: &str) -> Result<Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        let list = self.invoices.lock().unwrap();
+        list.iter()
+            .find(|i| i.payment_hash == payment_hash)
+            .cloned()
+            .ok_or(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
+    }
+
+    async fn mark_settled(&self, payment_hash: &str) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        let mut list = self.invoices.lock().unwrap();
+        if let Some(inv) = list.iter_mut().find(|i| i.payment_hash == payment_hash) {
+            inv.status = havenpay_payments::InvoiceStatus::Settled;
+            inv.settled_at = Some(chrono::Utc::now());
+            Ok(())
+        } else {
+            Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
+        }
+    }
+
+    async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        let list = self.invoices.lock().unwrap();
+        Ok(list.iter().filter(|i| i.user_id == user_id).cloned().collect())
+    }
+}
+
+#[derive(Default)]
+struct MemoryPaymentRepo {
+    payments: std::sync::Mutex<Vec<Payment>>,
+}
+
+#[async_trait::async_trait]
+impl PaymentRepository for MemoryPaymentRepo {
+    async fn create(&self, payment: &Payment) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        self.payments.lock().unwrap().push(payment.clone());
+        Ok(())
+    }
+
+    async fn find_by_idempotency_key(&self, idempotency_key: Uuid) -> Result<Option<Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        let list = self.payments.lock().unwrap();
+        Ok(list.iter().find(|p| p.idempotency_key == idempotency_key).cloned())
+    }
+
+    async fn mark_succeeded(&self, id: havenpay_payments::PaymentId, preimage: &str, fee_msat: u64) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        let mut list = self.payments.lock().unwrap();
+        if let Some(p) = list.iter_mut().find(|p| p.id == id) {
+            p.status = havenpay_payments::PaymentStatus::Succeeded;
+            p.preimage = Some(preimage.to_string());
+            p.fee_msat = fee_msat;
+            Ok(())
+        } else {
+            Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
+        }
+    }
+
+    async fn mark_failed(&self, id: havenpay_payments::PaymentId, reason: &str) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        let mut list = self.payments.lock().unwrap();
+        if let Some(p) = list.iter_mut().find(|p| p.id == id) {
+            p.status = havenpay_payments::PaymentStatus::Failed;
+            p.failure_reason = Some(reason.to_string());
+            Ok(())
+        } else {
+            Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
+        }
+    }
+
+    async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        let list = self.payments.lock().unwrap();
+        Ok(list.iter().filter(|p| p.user_id == user_id).cloned().collect())
+    }
+}
+
+#[tokio::test]
+async fn test_create_and_settle_invoice() {
+    let provider = Arc::new(MockLightningProvider::new());
+    let invoice_repo = Arc::new(MemoryInvoiceRepo::default());
+    let payment_repo = Arc::new(MemoryPaymentRepo::default());
+
+    let service = PaymentService::new(provider, invoice_repo.clone(), payment_repo);
+
+    let user_id = Uuid::new_v4();
+    let invoice = service
+        .create_deposit_invoice(user_id, 100_000_000, "100k sat deposit".to_string(), 3600)
+        .await
+        .expect("create invoice failed");
+
+    assert_eq!(invoice.amount_msat, 100_000_000);
+    assert_eq!(invoice.status, havenpay_payments::InvoiceStatus::Pending);
+
+    // Process settlement
+    service
+        .process_settlement(&invoice.payment_hash)
+        .await
+        .expect("settlement failed");
+
+    let settled = service
+        .get_invoice(&invoice.payment_hash)
+        .await
+        .expect("get invoice failed");
+    assert_eq!(settled.status, havenpay_payments::InvoiceStatus::Settled);
+}
+
+#[tokio::test]
+async fn test_send_outbound_payment() {
+    let provider = Arc::new(MockLightningProvider::new());
+    let invoice_repo = Arc::new(MemoryInvoiceRepo::default());
+    let payment_repo = Arc::new(MemoryPaymentRepo::default());
+
+    let service = PaymentService::new(provider, invoice_repo, payment_repo);
+
+    let user_id = Uuid::new_v4();
+    let idempotency_key = Uuid::new_v4();
+
+    let payment = service
+        .send_payment(
+            user_id,
+            "lnbc100u1p123456".to_string(),
+            10_000_000,
+            idempotency_key,
+        )
+        .await
+        .expect("send payment failed");
+
+    assert_eq!(payment.status, havenpay_payments::PaymentStatus::Succeeded);
+    assert!(payment.preimage.is_some());
+
+    // Idempotent replay returns same payment
+    let replayed = service
+        .send_payment(
+            user_id,
+            "lnbc100u1p123456".to_string(),
+            10_000_000,
+            idempotency_key,
+        )
+        .await
+        .expect("replay payment failed");
+
+    assert_eq!(payment.id, replayed.id);
+}
