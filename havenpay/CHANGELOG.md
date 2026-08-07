@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Account recovery flow module (`generate_recovery_codes`, `PgRecoveryRepository`) and DB migration `20260807000003_recovery_codes.sql`
 - OpenAPI 3.1 specification auto-generation and Swagger UI route (`/api-docs`) via `utoipa`
 - `havenpay-ledger` crate (Phase 3 Accounting Engine): complete append-only double-entry ledger with `AccountRepository`, `PgAccountRepository`, `EntryRepository`, `PgEntryRepository`, `LedgerService`, `run_reconciliation` audit engine, property tests (`proptest`), REST API routes (`/v1/ledger/accounts`, `/v1/ledger/entries`, `/v1/ledger/accounts/:id/balance`, `/v1/ledger/reconcile`), and DB migration `20260807000004_ledger_schema.sql` with default system account seed data.
+- `havenpay-payments` crate (Phase 4 Lightning Integration): `LightningProvider` trait, `MockLightningProvider`, deposit invoice lifecycle (`InvoiceRepository`, `PgInvoiceRepository`), outbound payment execution (`PaymentRepository`, `PgPaymentRepository`), automatic settlement double-entry posting to `havenpay-ledger` with 1% fee calculation, REST API endpoints (`/v1/payments/invoices`, `/v1/payments/invoices/:hash`, `/v1/payments/pay`, `/v1/payments/history`), unit/integration tests, and DB migration `20260807000005_payments_schema.sql`.
 - Docker Compose development stack (PostgreSQL 15, Redis 7, Prometheus, Grafana)
 - Multi-stage Dockerfile for production builds
 - GitHub Actions CI pipeline (format, lint, build, test, audit)
