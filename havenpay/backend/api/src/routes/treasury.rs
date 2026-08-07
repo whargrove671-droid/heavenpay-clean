@@ -22,10 +22,15 @@ pub fn router() -> Router<AppState> {
 
     let admin_routes = Router::new()
         .route("/v1/treasury/approvals", get(list_pending_approvals))
-        .route("/v1/treasury/approvals/:id/approve", post(approve_request))
         .route("/v1/treasury/reports/financial", get(get_financial_report));
 
-    let protected_admin = admin_routes.route_layer(axum::middleware::from_fn(auth_middleware));
+    let mutating_admin_routes = Router::new()
+        .route("/v1/treasury/approvals/:id/approve", post(approve_request))
+        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
+
+    let protected_admin = admin_routes
+        .merge(mutating_admin_routes)
+        .route_layer(axum::middleware::from_fn(auth_middleware));
 
     public_routes.merge(protected_admin)
 }
