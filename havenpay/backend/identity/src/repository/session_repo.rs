@@ -70,7 +70,7 @@ impl SessionRepository for PgSessionRepository {
     async fn create(&self, session: &Session) -> Result<(), RepositoryError> {
         let ip_str = session.ip_address.as_deref();
 
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO sessions (
                 id, user_id, device_id, refresh_token_hash,
@@ -78,16 +78,16 @@ impl SessionRepository for PgSessionRepository {
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7::inet, $8, $9)
             "#,
-            session.id.0,
-            session.user_id.0,
-            session.device_id.map(|d| d.0),
-            session.token_hash,
-            session.expires_at,
-            session.revoked,
-            ip_str,
-            session.user_agent,
-            session.created_at,
         )
+        .bind(session.id.0)
+        .bind(session.user_id.0)
+        .bind(session.device_id.map(|d| d.0))
+        .bind(&session.token_hash)
+        .bind(session.expires_at)
+        .bind(session.revoked)
+        .bind(ip_str)
+        .bind(&session.user_agent)
+        .bind(session.created_at)
         .execute(&self.pool)
         .await
         .map_err(RepositoryError::Database)?;
@@ -96,8 +96,7 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn find_by_token_hash(&self, token_hash: &str) -> Result<Session, RepositoryError> {
-        let row = sqlx::query_as!(
-            SessionRow,
+        let row = sqlx::query_as::<_, SessionRow>(
             r#"
             SELECT
                 id, user_id, device_id, refresh_token_hash,
@@ -107,8 +106,8 @@ impl SessionRepository for PgSessionRepository {
             FROM sessions
             WHERE refresh_token_hash = $1
             "#,
-            token_hash,
         )
+        .bind(token_hash)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(RepositoryError::NotFound)?;
@@ -117,8 +116,7 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn find_by_id(&self, id: SessionId) -> Result<Session, RepositoryError> {
-        let row = sqlx::query_as!(
-            SessionRow,
+        let row = sqlx::query_as::<_, SessionRow>(
             r#"
             SELECT
                 id, user_id, device_id, refresh_token_hash,
@@ -128,8 +126,8 @@ impl SessionRepository for PgSessionRepository {
             FROM sessions
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(RepositoryError::NotFound)?;
@@ -138,12 +136,12 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn revoke(&self, id: SessionId) -> Result<(), RepositoryError> {
-        let rows_affected = sqlx::query!(
+        let rows_affected = sqlx::query(
             r#"
             UPDATE sessions SET revoked = true WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .execute(&self.pool)
         .await?
         .rows_affected();
@@ -156,14 +154,14 @@ impl SessionRepository for PgSessionRepository {
     }
 
     async fn revoke_all_for_user(&self, user_id: UserId) -> Result<u64, RepositoryError> {
-        let rows_affected = sqlx::query!(
+        let rows_affected = sqlx::query(
             r#"
             UPDATE sessions
             SET revoked = true
             WHERE user_id = $1 AND revoked = false
             "#,
-            user_id.0,
         )
+        .bind(user_id.0)
         .execute(&self.pool)
         .await?
         .rows_affected();
