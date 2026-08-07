@@ -1,0 +1,39 @@
+groups:
+  - name: havenpay_solvency_and_health
+    rules:
+      - alert: LedgerUnbalancedCritical
+        expr: havenpay_ledger_variance != 0
+        for: 0m
+        labels:
+          severity: critical
+          domain: accounting
+        annotations:
+          summary: "CRITICAL: HavenPay double-entry accounting ledger is UNBALANCED!"
+          description: "Assets != Liabilities + Equity + (Revenue - Expenses). Imbalance variance: {{ $value }} satoshis."
+
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.01
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx HTTP Error Rate detected"
+          description: "5xx HTTP error rate exceeds 1% over 5 minutes."
+
+      - alert: HighLatencyP99
+        expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High p99 API Latency"
+          description: "p99 HTTP response latency exceeds 500ms over 3 minutes."
+
+      - alert: DatabasePoolExhausted
+        expr: sqlx_pool_active_connections == sqlx_pool_max_connections
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Postgres Connection Pool Exhausted"
+          description: "All available SQLx pool connections are currently saturated."
