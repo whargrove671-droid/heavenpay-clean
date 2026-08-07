@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
+        working-directory: havenpay/backend
 
     services:
       postgres:
@@ -56,8 +56,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            backend/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('backend/Cargo.lock') }}
+            havenpay/backend/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('havenpay/backend/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
       # ---- Format ----
@@ -79,15 +79,16 @@ jobs:
         run: cargo test --all-targets
 
       # ---- Security audit ----
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
-
       - name: Security audit
-        run: cargo audit
+        uses: rustsec/audit-check@v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          path: havenpay/backend
 
       # ---- Licence check ----
-      - name: Install cargo-deny
-        run: cargo install cargo-deny --locked
-
       - name: Licence & advisory check
-        run: cargo deny check || true  # Advisory — non-blocking in Phase 1
+        uses: EmbarkStudios/cargo-deny-action@v2
+        continue-on-error: true
+        with:
+          command: check
+          manifest-path: havenpay/backend/Cargo.toml
