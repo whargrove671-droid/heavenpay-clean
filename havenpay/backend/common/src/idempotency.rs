@@ -124,14 +124,16 @@ impl IdempotencyRepository for PgIdempotencyRepository {
                 // Insert a placeholder row to acquire the lock.
                 let insert_result = sqlx::query(
                     r#"
-                    INSERT INTO idempotency_keys (key, request_path, request_hash, status_code, response_headers, response_body)
-                    VALUES ($1, $2, $3, 0, '{}', '{}')
+                    INSERT INTO idempotency_keys (key, http_method, request_path, request_hash, user_id, status_code, response_headers, response_body)
+                    VALUES ($1, $2, $3, $4, $5, 0, '{}', '{}')
                     ON CONFLICT (key) DO NOTHING
                     "#,
                 )
                 .bind(key)
+                .bind(http_method)
                 .bind(request_path)
                 .bind(request_hash)
+                .bind(user_id)
                 .execute(&self.pool)
                 .await?;
 
