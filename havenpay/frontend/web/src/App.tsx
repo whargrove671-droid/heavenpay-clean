@@ -44,8 +44,10 @@ export const App: React.FC = () => {
 
       const accs = await fetchAccounts();
       setAccounts(accs);
-    } catch (err) {
-      console.error(err);
+    } catch (_err) {
+      if (typeof process !== 'undefined' && process.env.NODE_ENV !== 'production') {
+        // Redacted in production
+      }
     }
   };
 
@@ -107,7 +109,13 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'admin' && <TreasuryAdmin />}
+        {activeTab === 'admin' && (
+          user?.role === 'admin' ? (
+            <TreasuryAdmin />
+          ) : (
+            <div style={{ padding: '32px', textAlign: 'center' }}>Access Denied: Admin role required.</div>
+          )
+        )}
       </main>
 
       {/* Modals */}
