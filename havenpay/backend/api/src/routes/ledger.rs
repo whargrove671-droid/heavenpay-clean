@@ -29,7 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/ledger/accounts", post(create_account))
         .route("/v1/ledger/reconcile", get(run_reconciliation));
 
-    let protected_routes = admin_routes.layer(axum::middleware::from_fn(auth_middleware));
+    let protected_routes = admin_routes.route_layer(axum::middleware::from_fn(auth_middleware));
 
     public_routes.merge(protected_routes)
 }

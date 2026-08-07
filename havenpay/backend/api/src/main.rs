@@ -26,6 +26,7 @@ use havenpay_identity::{
     service::IdentityService,
     webauthn::{WebAuthnConfig, WebAuthnManager},
 };
+use havenpay_ledger::LedgerService;
 use sqlx::postgres::PgPoolOptions;
 use std::{sync::Arc, time::Duration};
 use tokio::net::TcpListener;
@@ -120,6 +121,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(openapi::swagger_router())
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))
+        .layer(axum::Extension(state.clone()))
         .with_state(state);
 
     // Bind and serve.

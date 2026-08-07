@@ -25,7 +25,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/treasury/approvals/:id/approve", post(approve_request))
         .route("/v1/treasury/reports/financial", get(get_financial_report));
 
-    let protected_admin = admin_routes.layer(axum::middleware::from_fn(auth_middleware));
+    let protected_admin = admin_routes.route_layer(axum::middleware::from_fn(auth_middleware));
 
     public_routes.merge(protected_admin)
 }
