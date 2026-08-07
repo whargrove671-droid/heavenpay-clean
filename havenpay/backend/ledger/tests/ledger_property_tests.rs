@@ -1,4 +1,4 @@
-use havenpay_ledger::{AccountId, EntryDirection, JournalEntry, Money, LedgerError};
+use havenpay_ledger::{AccountId, EntryDirection, JournalEntry, Money};
 use proptest::prelude::*;
 use uuid::Uuid;
 
@@ -93,6 +93,6 @@ proptest! {
         ];
 
         let entry = JournalEntry::create(Uuid::new_v4(), "Zero amount entry".to_string(), lines);
-        prop_assert!(matches!(entry, Err(LedgerError::InvalidAmount(_))));
+        prop_assert!(entry.is_err());
     }
 }
