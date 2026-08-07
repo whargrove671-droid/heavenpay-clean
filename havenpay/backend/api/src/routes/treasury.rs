@@ -41,7 +41,7 @@ async fn list_policies(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<PolicyRule>>, ApiError> {
     let policies = state
-        .treasury()
+        .treasury_service()?
         .list_policies()
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -54,7 +54,7 @@ async fn list_pending_approvals(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ApprovalRequest>>, ApiError> {
     let approvals = state
-        .treasury()
+        .treasury_service()?
         .list_pending_approvals()
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -73,7 +73,7 @@ async fn approve_request(
         .map_err(|_| ApiError::invalid_request("invalid approval request UUID"))?;
 
     let updated = state
-        .treasury()
+        .treasury_service()?
         .approve_request(ApprovalRequestId(id), current_user.user_id.0)
         .await
         .map_err(|e| ApiError::internal(e))?;
@@ -86,7 +86,7 @@ async fn get_financial_report(
     State(state): State<AppState>,
 ) -> Result<Json<FinancialComplianceReport>, ApiError> {
     let report = state
-        .treasury()
+        .treasury_service()?
         .generate_compliance_report()
         .await
         .map_err(|e| ApiError::internal(e))?;
