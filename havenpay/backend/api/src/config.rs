@@ -21,6 +21,29 @@ pub struct AppConfig {
     pub build: BuildConfig,
     pub webauthn: WebAuthnConfig,
     pub session: SessionConfig,
+    #[serde(default)]
+    pub rate_limit: RateLimitConfig,
+}
+
+/// Rate limiting configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RateLimitConfig {
+    /// Maximum authentication attempts per window (default: 10).
+    #[serde(default = "default_rate_limit_max_attempts")]
+    pub max_attempts: u32,
+
+    /// Window duration in seconds (default: 300).
+    #[serde(default = "default_rate_limit_window_secs")]
+    pub window_secs: u64,
+}
+
+impl Default for RateLimitConfig {
+    fn default() -> Self {
+        Self {
+            max_attempts: default_rate_limit_max_attempts(),
+            window_secs: default_rate_limit_window_secs(),
+        }
+    }
 }
 
 /// HTTP server settings.
@@ -144,6 +167,14 @@ fn default_rp_origin() -> String {
 
 fn default_session_ttl_hours() -> i64 {
     24
+}
+
+fn default_rate_limit_max_attempts() -> u32 {
+    10
+}
+
+fn default_rate_limit_window_secs() -> u64 {
+    300
 }
 
 impl AppConfig {

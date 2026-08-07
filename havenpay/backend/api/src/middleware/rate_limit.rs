@@ -1,0 +1,143 @@
+//! Rate limiting middleware for authentication and sensitive routes.
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use axum::{
+    body::Body,
+    extract::State,
+    http::{HeaderValue, Request, StatusCode},
+    middleware::Next,
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde::Serialize;
+
+use crate::app_state::AppState;
+use havenpay_common::ErrorCode;
+
+/// Thread-safe in-memory rate limiter state.
+#[derive(Clone, Debug)]
+pub struct RateLimiter {
+    max_attempts: u32,
+    window: Duration,
+    attempts: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
+}
+
+impl RateLimiter {
+    pub fn new(max_attempts: u32, window_secs: u64) -> Self {
+        Self {
+            max_attempts,
+            window: Duration::from_secs(window_secs),
+            attempts: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// Check if an IP key is rate-limited. Returns `Ok(())` if allowed,
+    /// or `Err(retry_after_secs)` if rate limited.
+    pub fn check_and_record(&self, key: &str) -> Result<(), u64> {
+        let now = Instant::now();
+        let mut map = self.attempts.lock().unwrap_or_else(|e| e.into_inner());
+
+        let timestamps = map.entry(key.to_string()).or_insert_with(Vec::new);
+
+        // Retain timestamps within window
+        let window = self.window;
+        timestamps.retain(|t| now.duration_since(*t) < window);
+
+        if timestamps.len() >= self.max_attempts as usize {
+            let oldest = timestamps.first().cloned().unwrap_or(now);
+            let elapsed = now.duration_since(oldest);
+            let retry_after = window.saturating_sub(elapsed).as_secs().max(1);
+            Err(retry_after)
+        } else {
+            timestamps.push(now);
+            Ok(())
+        }
+    }
+}
+
+/// Rate limiting middleware function.
+pub async fn rate_limit_middleware(
+    State(state): State<AppState>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let client_ip = request
+        .headers()
+        .get("x-forwarded-for")
+        .or_else(|| request.headers().get("x-real-ip"))
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("127.0.0.1")
+        .to_string();
+
+    let rate_limiter = RateLimiter::new(
+        state.config.rate_limit.max_attempts,
+        state.config.rate_limit.window_secs,
+    );
+
+    match rate_limiter.check_and_record(&client_ip) {
+        Ok(()) => next.run(request).await,
+        Err(retry_after) => {
+            #[derive(Serialize)]
+            struct Body {
+                error: ErrorBody,
+            }
+            #[derive(Serialize)]
+            struct ErrorBody {
+                code: ErrorCode,
+                message: String,
+            }
+
+            let mut response = (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(Body {
+                    error: ErrorBody {
+                        code: ErrorCode::TooManyRequests,
+                        message: format!(
+                            "Too many requests. Rate limit exceeded. Try again in {retry_after} seconds."
+                        ),
+                    },
+                }),
+            )
+                .into_response();
+
+            response.headers_mut().insert(
+                axum::http::header::RETRY_AFTER,
+                HeaderValue::from_str(&retry_after.to_string())
+                    .unwrap_or_else(|_| HeaderValue::from_static("60")),
+            );
+
+            response
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rate_limiter_allows_up_to_max_attempts() {
+        let limiter = RateLimiter::new(3, 60);
+
+        assert!(limiter.check_and_record("127.0.0.1").is_ok());
+        assert!(limiter.check_and_record("127.0.0.1").is_ok());
+        assert!(limiter.check_and_record("127.0.0.1").is_ok());
+        assert!(limiter.check_and_record("127.0.0.1").is_err());
+    }
+
+    #[test]
+    fn rate_limiter_tracks_keys_separately() {
+        let limiter = RateLimiter::new(2, 60);
+
+        assert!(limiter.check_and_record("127.0.0.1").is_ok());
+        assert!(limiter.check_and_record("127.0.0.1").is_ok());
+        assert!(limiter.check_and_record("127.0.0.1").is_err());
+
+        assert!(limiter.check_and_record("192.168.1.1").is_ok());
+    }
+}
