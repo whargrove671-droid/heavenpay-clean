@@ -65,6 +65,16 @@
 - Append-only audit logging
 - No secrets or PII in logs
 
+## Architecture Decision Records (ADRs)
+
+For detailed architectural rationale and technical decisions, consult our ADR suite:
+- [ADR 0001: Append-Only Double-Entry Ledger Architecture](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0001-ledger-architecture.md)
+- [ADR 0002: Transactional Outbox Pattern & Dead-Letter Queue](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0002-transactional-outbox.md)
+- [ADR 0003: Event Bus Abstraction & Transport Decoupling](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0003-event-bus-abstraction.md)
+- [ADR 0004: HTTP Idempotency Middleware & Request Signatures](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0004-idempotency-middleware.md)
+- [ADR 0005: Application Service Layer Architecture](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0005-application-service-layer.md)
+
 ## Compliance Notice
 
 > Deployment requires jurisdiction-specific licensing, AML/CFT, sanctions screening, consumer-protection, and data-protection legal review. This architecture provides technical controls but does not constitute compliance.
+
