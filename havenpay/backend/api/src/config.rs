@@ -17,12 +17,34 @@ use serde::Deserialize;
 pub struct AppConfig {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
+    #[serde(default)]
+    pub redis: RedisConfig,
     pub log: LogConfig,
     pub build: BuildConfig,
     pub webauthn: WebAuthnConfig,
     pub session: SessionConfig,
     #[serde(default)]
     pub rate_limit: RateLimitConfig,
+}
+
+/// Redis connection settings.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RedisConfig {
+    /// Redis connection URL.
+    #[serde(default = "default_redis_url")]
+    pub url: String,
+}
+
+impl Default for RedisConfig {
+    fn default() -> Self {
+        Self {
+            url: default_redis_url(),
+        }
+    }
+}
+
+fn default_redis_url() -> String {
+    "redis://localhost:6379".to_string()
 }
 
 /// Rate limiting configuration.
