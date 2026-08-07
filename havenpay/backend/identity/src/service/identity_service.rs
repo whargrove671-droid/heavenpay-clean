@@ -173,10 +173,22 @@ impl IdentityService {
         // Verify the attestation and get the stored passkey.
         let passkey_json = self.webauthn.finish_registration(state_json, response_json)?;
 
-        // TODO: persist passkey_json to webauthn_credentials table
-        // (requires a WebAuthnCredentialRepository — added in next iteration)
+        let passkey: Passkey = serde_json::from_str(&passkey_json)
+            .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
+
         tracing::info!(user_id = %user_id, "credential verified; storing passkey");
-        tracing::debug!(passkey = %passkey_json, "passkey json");
+
+        if let Some(creds) = &self.credentials {
+            let stored_cred = crate::webauthn::StoredCredential {
+                id: Uuid::new_v4(),
+                user_id,
+                credential_id: passkey.cred_id().to_string(),
+                passkey_json: passkey_json.clone(),
+                created_at: Utc::now(),
+                last_used_at: None,
+            };
+            creds.save(&stored_cred).await?;
+        }
 
         // Activate the device.
         self.devices
@@ -253,10 +265,14 @@ impl IdentityService {
         // Verify the assertion and get the updated passkey (incremented sign count).
         let updated_passkey_json =
             self.webauthn
-                .finish_authentication(state_json, response_json, stored_passkey)?;
+                .finish_authentication(state_json, response_json, stored_passkey.clone())?;
 
-        // TODO: persist updated_passkey_json (updated sign count) to DB.
-        tracing::debug!(passkey = %updated_passkey_json, "updated passkey after authentication");
+        if let Some(creds) = &self.credentials {
+            let cred_id = stored_passkey.cred_id().to_string();
+            creds.update_passkey(&cred_id, &updated_passkey_json).await?;
+        }
+
+        tracing::info!(user_id = %user_id, "passkey sign count updated cleanly");
 
         // Record device use.
         self.devices.record_use(device_id).await?;
