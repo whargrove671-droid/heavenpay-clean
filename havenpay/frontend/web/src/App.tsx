@@ -1,0 +1,130 @@
+import React, { useState, useEffect } from 'react';
+import { Navbar } from './components/Navbar';
+import { BalanceCard } from './components/BalanceCard';
+import { DepositModal } from './components/DepositModal';
+import { SendModal } from './components/SendModal';
+import { LedgerHistory } from './components/LedgerHistory';
+import { PasskeyAuth } from './components/PasskeyAuth';
+import { TreasuryAdmin } from './components/TreasuryAdmin';
+import {
+  UserProfile,
+  Account,
+  Invoice,
+  Payment,
+  fetchMe,
+  fetchHistory,
+  fetchAccounts
+} from './services/api';
+
+export const App: React.FC = () => {
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true); // Default true for preview
+  const [activeTab, setActiveTab] = useState<'wallet' | 'ledger' | 'admin'>('wallet');
+
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+
+  const [isDepositOpen, setIsDepositOpen] = useState<boolean>(false);
+  const [isSendOpen, setIsSendOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    loadInitialData();
+  }, []);
+
+  const loadInitialData = async () => {
+    try {
+      const u = await fetchMe();
+      if (u) {
+        setUser(u);
+      }
+      const history = await fetchHistory();
+      setInvoices(history.invoices);
+      setPayments(history.payments);
+
+      const accs = await fetchAccounts();
+      setAccounts(accs);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const calculateBalanceSats = (): number => {
+    const depositTotal = invoices
+      .filter((i) => i.status === 'settled')
+      .reduce((sum, i) => sum + i.amount_msat / 1000, 0);
+
+    const paymentTotal = payments
+      .filter((p) => p.status === 'succeeded')
+      .reduce((sum, p) => sum + p.amount_msat / 1000, 0);
+
+    return Math.max(0, depositTotal - paymentTotal);
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+  };
+
+  if (!isAuthenticated) {
+    return <PasskeyAuth onLoginSuccess={() => setIsAuthenticated(true)} />;
+  }
+
+  return (
+    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 16px' }}>
+      
+      {/* Top Navigation */}
+      <Navbar
+        user={user}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onLogout={handleLogout}
+      />
+
+      {/* Main Tab Content */}
+      <main>
+        {activeTab === 'wallet' && (
+          <div>
+            <BalanceCard
+              balanceSats={calculateBalanceSats()}
+              onOpenDeposit={() => setIsDepositOpen(true)}
+              onOpenSend={() => setIsSendOpen(true)}
+              onRefresh={loadInitialData}
+            />
+
+            <LedgerHistory
+              invoices={invoices}
+              payments={payments}
+              accounts={accounts}
+            />
+          </div>
+        )}
+
+        {activeTab === 'ledger' && (
+          <LedgerHistory
+            invoices={invoices}
+            payments={payments}
+            accounts={accounts}
+          />
+        )}
+
+        {activeTab === 'admin' && <TreasuryAdmin />}
+      </main>
+
+      {/* Modals */}
+      <DepositModal
+        isOpen={isDepositOpen}
+        onClose={() => setIsDepositOpen(false)}
+        onInvoiceCreated={loadInitialData}
+      />
+
+      <SendModal
+        isOpen={isSendOpen}
+        onClose={() => setIsSendOpen(false)}
+        onPaymentComplete={loadInitialData}
+      />
+
+    </div>
+  );
+};
+
+export default App;
