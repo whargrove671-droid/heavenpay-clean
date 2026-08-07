@@ -20,18 +20,19 @@ use havenpay_ledger::{
 
 /// Build the ledger router.
 pub fn router() -> Router<AppState> {
-    let public_routes = Router::new()
-        .route("/v1/ledger/accounts", get(list_accounts))
-        .route("/v1/ledger/accounts/:id/balance", get(get_account_balance))
-        .route("/v1/ledger/entries", post(post_journal_entry));
-
     let admin_routes = Router::new()
         .route("/v1/ledger/accounts", post(create_account))
-        .route("/v1/ledger/reconcile", get(run_reconciliation));
+        .route("/v1/ledger/entries", post(post_journal_entry))
+        .route("/v1/ledger/reconcile", get(run_reconciliation))
+        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
 
-    let protected_routes = admin_routes.route_layer(axum::middleware::from_fn(auth_middleware));
+    let user_routes = Router::new()
+        .route("/v1/ledger/accounts", get(list_accounts))
+        .route("/v1/ledger/accounts/:id/balance", get(get_account_balance));
 
-    public_routes.merge(protected_routes)
+    user_routes
+        .merge(admin_routes)
+        .route_layer(axum::middleware::from_fn(auth_middleware))
 }
 
 // Request / Response DTOs
@@ -102,6 +103,7 @@ async fn create_account(
 }
 
 async fn post_journal_entry(
+    _admin: RequireAdmin,
     State(state): State<AppState>,
     Json(body): Json<PostJournalEntryRequest>,
 ) -> Result<(StatusCode, Json<JournalEntry>), ApiError> {
