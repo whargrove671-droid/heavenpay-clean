@@ -1,5 +1,5 @@
 [workspace]
-members = ["api", "common", "identity", "ledger", "payments"]
+members = ["api", "common", "identity", "ledger", "payments", "treasury"]
 resolver = "2"
 
 [workspace.package]
