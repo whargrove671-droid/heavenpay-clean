@@ -166,11 +166,30 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!(address = %bind_addr, "listening");
 
+    // Start the outbox publisher background task.
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let outbox_repo = Arc::new(havenpay_common::outbox::PgOutboxRepository::new(db.clone()));
+    let event_bus: Arc<dyn havenpay_common::event_bus::EventBus> =
+        Arc::new(havenpay_common::event_bus::InMemoryEventBus::new());
+    let outbox_publisher = havenpay_common::outbox_publisher::OutboxPublisher::new(
+        outbox_repo,
+        event_bus,
+    );
+    let outbox_handle = outbox_publisher.start(
+        Duration::from_millis(500),
+        shutdown_rx,
+    );
+    tracing::info!("outbox publisher started");
+
     // Serve with graceful shutdown on SIGTERM / Ctrl+C.
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")?;
+
+    // Signal the outbox publisher to stop.
+    let _ = shutdown_tx.send(true);
+    let _ = outbox_handle.await;
 
     // Cleanup.
     tracing::info!("shutting down — closing database pool");
