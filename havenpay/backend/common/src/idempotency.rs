@@ -17,8 +17,10 @@ use sqlx::Row;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IdempotencyRecord {
     pub key: Uuid,
+    pub http_method: String,
     pub request_path: String,
     pub request_hash: String,
+    pub user_id: Option<Uuid>,
     pub status_code: i16,
     pub response_headers: serde_json::Value,
     pub response_body: serde_json::Value,
@@ -38,8 +40,10 @@ pub trait IdempotencyRepository: Send + Sync {
     async fn try_acquire(
         &self,
         key: Uuid,
+        http_method: &str,
         request_path: &str,
         request_hash: &str,
+        user_id: Option<Uuid>,
     ) -> Result<Option<IdempotencyRecord>, crate::repository::CommonRepositoryError>;
 
     /// Persist the response for an idempotency key after successful
@@ -73,8 +77,10 @@ impl IdempotencyRepository for PgIdempotencyRepository {
     async fn try_acquire(
         &self,
         key: Uuid,
+        http_method: &str,
         request_path: &str,
         request_hash: &str,
+        user_id: Option<Uuid>,
     ) -> Result<Option<IdempotencyRecord>, crate::repository::CommonRepositoryError> {
         // Attempt an advisory-style insert.  If the row already exists
         // we return the cached record.
@@ -96,15 +102,17 @@ impl IdempotencyRepository for PgIdempotencyRepository {
                 if stored_hash != request_hash {
                     return Err(crate::repository::CommonRepositoryError::Conflict(
                         format!(
-                            "idempotency key {} was used with a different request body",
+                            "idempotency key {} was used with a different request payload/endpoint",
                             key
                         ),
                     ));
                 }
                 Ok(Some(IdempotencyRecord {
                     key: row.get("key"),
+                    http_method: http_method.to_string(),
                     request_path: row.get("request_path"),
                     request_hash: row.get("request_hash"),
+                    user_id,
                     status_code: row.get("status_code"),
                     response_headers: row.get("response_headers"),
                     response_body: row.get("response_body"),
@@ -113,9 +121,7 @@ impl IdempotencyRepository for PgIdempotencyRepository {
                 }))
             }
             None => {
-                // Insert a placeholder row to acquire the lock.  A unique
-                // constraint violation means another request raced us —
-                // we retry by fetching the winning row.
+                // Insert a placeholder row to acquire the lock.
                 let insert_result = sqlx::query(
                     r#"
                     INSERT INTO idempotency_keys (key, request_path, request_hash, status_code, response_headers, response_body)
@@ -131,7 +137,7 @@ impl IdempotencyRepository for PgIdempotencyRepository {
 
                 if insert_result.rows_affected() == 0 {
                     // Lost the race — recursively fetch the winner's row.
-                    return self.try_acquire(key, request_path, request_hash).await;
+                    return self.try_acquire(key, http_method, request_path, request_hash, user_id).await;
                 }
 
                 Ok(None)
@@ -179,8 +185,10 @@ mod tests {
     fn idempotency_record_serialises() {
         let record = IdempotencyRecord {
             key: Uuid::new_v4(),
+            http_method: "POST".to_string(),
             request_path: "/api/v1/payments".to_string(),
-            request_hash: "abc123".to_string(),
+            request_hash: "abc123hash".to_string(),
+            user_id: Some(Uuid::new_v4()),
             status_code: 201,
             response_headers: serde_json::json!({"content-type": "application/json"}),
             response_body: serde_json::json!({"id": "test-id"}),
@@ -190,6 +198,8 @@ mod tests {
 
         let json = serde_json::to_string(&record).expect("serialise");
         assert!(json.contains("/api/v1/payments"));
-        assert!(json.contains("abc123"));
+        assert!(json.contains("POST"));
+        assert!(json.contains("abc123hash"));
     }
 }
+

@@ -4,6 +4,52 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// Metadata attached to every event for lineage, tracing, and versioning.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EventMetadata {
+    pub event_id: Uuid,
+    pub correlation_id: Uuid,
+    pub causation_id: Option<Uuid>,
+    pub timestamp: DateTime<Utc>,
+    pub producer: String,
+    pub schema_version: u32,
+}
+
+impl EventMetadata {
+    pub fn new(producer: impl Into<String>, schema_version: u32) -> Self {
+        Self {
+            event_id: Uuid::new_v4(),
+            correlation_id: Uuid::new_v4(),
+            causation_id: None,
+            timestamp: Utc::now(),
+            producer: producer.into(),
+            schema_version,
+        }
+    }
+
+    pub fn with_correlation(mut self, correlation_id: Uuid, causation_id: Option<Uuid>) -> Self {
+        self.correlation_id = correlation_id;
+        self.causation_id = causation_id;
+        self
+    }
+}
+
+/// An envelope wrapping a typed domain event with standard metadata.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventEnvelope {
+    pub metadata: EventMetadata,
+    pub event: DomainEvent,
+}
+
+impl EventEnvelope {
+    pub fn new(producer: impl Into<String>, schema_version: u32, event: DomainEvent) -> Self {
+        Self {
+            metadata: EventMetadata::new(producer, schema_version),
+            event,
+        }
+    }
+}
+
 /// System-wide domain events emitted across domain boundaries.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "event_type", content = "payload", rename_all = "snake_case")]
@@ -57,3 +103,4 @@ impl DomainEvent {
         }
     }
 }
+

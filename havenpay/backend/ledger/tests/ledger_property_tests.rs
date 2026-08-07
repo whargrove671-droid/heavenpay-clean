@@ -314,4 +314,58 @@ proptest! {
         prop_assert!(fwd.verify_global_balance_invariant());
         prop_assert!(rev.verify_global_balance_invariant());
     }
+
+    /// Snapshot restoration invariant: restoring a store from a snapshot produces
+    /// identical state query results to the original store before snapshotting.
+    #[test]
+    fn property_snapshot_restoration_matches_live_store(
+        amounts in prop::collection::vec(1i64..500_000, 1..10),
+    ) {
+        let x = acc(10);
+        let y = acc(20);
+
+        let store = BalanceProjectionStore::new();
+        let mut seq = 1i64;
+        for amount in &amounts {
+            for e in balanced_events(x, y, *amount, seq) {
+                store.apply_event(&e);
+            }
+            seq += 2;
+        }
+
+        let snap = store.take_snapshot();
+
+        let restored_store = BalanceProjectionStore::new();
+        restored_store.restore_snapshot(snap);
+
+        let orig_x = store.get_balance(x).unwrap();
+        let rest_x = restored_store.get_balance(x).unwrap();
+        prop_assert_eq!(orig_x.balance.amount_minor, rest_x.balance.amount_minor);
+        prop_assert_eq!(orig_x.entry_count, rest_x.entry_count);
+        prop_assert!(restored_store.verify_global_balance_invariant());
+    }
+
+    /// Partial replay from sequence N: replay_from_sequence ignores events prior to N.
+    #[test]
+    fn property_replay_from_sequence_filters_correctly(
+        a1 in 1i64..100_000,
+        a2 in 1i64..100_000,
+    ) {
+        let x = acc(1);
+        let y = acc(2);
+
+        let events1 = balanced_events(x, y, a1, 1); // seq 1, 2
+        let events2 = balanced_events(x, y, a2, 3); // seq 3, 4
+
+        let mut all_events = events1;
+        all_events.extend(events2);
+
+        let store = BalanceProjectionStore::new();
+        store.replay_from_sequence(3, &all_events);
+
+        let proj_x = store.get_balance(x).unwrap();
+        prop_assert_eq!(proj_x.balance.amount_minor, a2);
+        prop_assert_eq!(proj_x.entry_count, 1);
+    }
 }
+

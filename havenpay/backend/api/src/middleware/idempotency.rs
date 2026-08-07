@@ -69,13 +69,15 @@ pub async fn idempotency_middleware(
         }
     };
 
-    let request_hash = hex::encode(Sha256::digest(&body_bytes));
+    let body_hash = hex::encode(Sha256::digest(&body_bytes));
     let request_path = parts.uri.path().to_string();
+    let method_str = method.as_str().to_string();
+    let request_hash = hex::encode(Sha256::digest(format!("{}:{}:{}", method_str, request_path, body_hash).as_bytes()));
 
     // Try to acquire the idempotency lock.
     match state
         .repo
-        .try_acquire(idem_key, &request_path, &request_hash)
+        .try_acquire(idem_key, &method_str, &request_path, &request_hash, None)
         .await
     {
         Ok(Some(cached)) => {
@@ -111,14 +113,17 @@ pub async fn idempotency_middleware(
 
             let record = IdempotencyRecord {
                 key: idem_key,
+                http_method: method_str,
                 request_path,
                 request_hash,
+                user_id: None,
                 status_code: resp_parts.status.as_u16() as i16,
                 response_headers: serde_json::json!({}),
                 response_body: resp_body_value,
                 created_at: chrono::Utc::now(),
                 expires_at: chrono::Utc::now() + chrono::Duration::hours(24),
             };
+
 
             if let Err(err) = state.repo.save_response(&record).await {
                 tracing::error!(

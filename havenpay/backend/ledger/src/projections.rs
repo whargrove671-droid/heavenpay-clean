@@ -108,16 +108,36 @@ impl BalanceProjectionStore {
         }
     }
 
+    /// Replay events starting from sequence N without wiping earlier valid projections.
+    pub fn replay_from_sequence(&self, from_sequence: i64, events: &[LedgerEvent]) {
+        for event in events {
+            if event.sequence >= from_sequence {
+                self.apply_event(event);
+            }
+        }
+    }
+
+    /// Take a zero-downtime snapshot of all projections.
+    pub fn take_snapshot(&self) -> HashMap<AccountId, AccountBalanceProjection> {
+        let map = self.projections.read().unwrap_or_else(|e| e.into_inner());
+        map.clone()
+    }
+
+    /// Restore projections state from a previously saved snapshot.
+    pub fn restore_snapshot(&self, snapshot: HashMap<AccountId, AccountBalanceProjection>) {
+        let mut map = self.projections.write().unwrap_or_else(|e| e.into_inner());
+        *map = snapshot;
+    }
+
     /// Get the current balance projection for a specific account.
     pub fn get_balance(&self, account_id: AccountId) -> Option<AccountBalanceProjection> {
         let map = self.projections.read().unwrap_or_else(|e| e.into_inner());
         map.get(&account_id).cloned()
     }
 
-    /// Get all current projections (snapshot).
+    /// Get all current projections (snapshot alias).
     pub fn snapshot(&self) -> HashMap<AccountId, AccountBalanceProjection> {
-        let map = self.projections.read().unwrap_or_else(|e| e.into_inner());
-        map.clone()
+        self.take_snapshot()
     }
 
     /// Verify the fundamental double-entry invariant across all accounts:
@@ -133,6 +153,7 @@ impl BalanceProjectionStore {
         total_debit == total_credit
     }
 }
+
 
 impl Default for BalanceProjectionStore {
     fn default() -> Self {

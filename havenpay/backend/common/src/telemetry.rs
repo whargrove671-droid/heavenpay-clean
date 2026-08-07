@@ -79,7 +79,23 @@ fn create_tracer(config: &TelemetryConfig) -> Option<Tracer> {
     }
 }
 
+/// Inject current OpenTelemetry trace context into a HashMap metadata container for propagation.
+pub fn inject_trace_context(headers: &mut std::collections::HashMap<String, String>) {
+    use opentelemetry::propagation::TextMapPropagator;
+    let cx = opentelemetry::Context::current();
+    let propagator = opentelemetry_sdk::propagation::TraceContextPropagator::new();
+    propagator.inject_context(&cx, headers);
+}
+
+/// Extract OpenTelemetry trace context from a HashMap metadata container.
+pub fn extract_trace_context(headers: &std::collections::HashMap<String, String>) -> opentelemetry::Context {
+    use opentelemetry::propagation::TextMapPropagator;
+    let propagator = opentelemetry_sdk::propagation::TraceContextPropagator::new();
+    propagator.extract(headers)
+}
+
 /// Shut down telemetry provider and flush traces on exit.
 pub fn shutdown_telemetry() {
     global::shutdown_tracer_provider();
 }
+

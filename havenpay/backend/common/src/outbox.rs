@@ -21,6 +21,7 @@ pub enum OutboxStatus {
     Pending,
     Published,
     Failed,
+    DeadLetter,
 }
 
 impl OutboxStatus {
@@ -29,6 +30,7 @@ impl OutboxStatus {
             Self::Pending => "pending",
             Self::Published => "published",
             Self::Failed => "failed",
+            Self::DeadLetter => "dead_letter",
         }
     }
 
@@ -36,6 +38,7 @@ impl OutboxStatus {
         match s {
             "published" => Self::Published,
             "failed" => Self::Failed,
+            "dead_letter" => Self::DeadLetter,
             _ => Self::Pending,
         }
     }
@@ -51,12 +54,16 @@ pub struct OutboxEvent {
     pub status: OutboxStatus,
     pub retry_count: i32,
     pub max_retries: i32,
+    pub version: u32,
+    pub correlation_id: Option<Uuid>,
+    pub causation_id: Option<Uuid>,
+    pub producer: String,
     pub created_at: DateTime<Utc>,
     pub published_at: Option<DateTime<Utc>>,
 }
 
 impl OutboxEvent {
-    /// Create a new pending outbox event.
+    /// Create a new pending outbox event with default metadata.
     pub fn new(aggregate_id: Uuid, event_type: &str, payload: serde_json::Value) -> Self {
         Self {
             id: Uuid::new_v4(),
@@ -66,9 +73,28 @@ impl OutboxEvent {
             status: OutboxStatus::Pending,
             retry_count: 0,
             max_retries: 5,
+            version: 1,
+            correlation_id: Some(Uuid::new_v4()),
+            causation_id: None,
+            producer: "havenpay-backend".to_string(),
             created_at: Utc::now(),
             published_at: None,
         }
+    }
+
+    /// Builder option for metadata correlation tracking.
+    pub fn with_metadata(
+        mut self,
+        version: u32,
+        correlation_id: Uuid,
+        causation_id: Option<Uuid>,
+        producer: impl Into<String>,
+    ) -> Self {
+        self.version = version;
+        self.correlation_id = Some(correlation_id);
+        self.causation_id = causation_id;
+        self.producer = producer.into();
+        self
     }
 }
 
@@ -100,7 +126,7 @@ pub trait OutboxRepository: Send + Sync {
         event_id: Uuid,
     ) -> Result<(), crate::repository::CommonRepositoryError>;
 
-    /// Increment retry count and optionally mark as failed when max retries
+    /// Increment retry count and optionally mark as failed/dead_letter when max retries
     /// have been exhausted.
     async fn mark_retry_or_fail(
         &self,
@@ -178,6 +204,10 @@ impl OutboxRepository for PgOutboxRepository {
                 status: OutboxStatus::from_str(r.get::<String, _>("status").as_str()),
                 retry_count: r.get("retry_count"),
                 max_retries: r.get("max_retries"),
+                version: 1,
+                correlation_id: Some(Uuid::new_v4()),
+                causation_id: None,
+                producer: "havenpay-backend".to_string(),
                 created_at: r.get("created_at"),
                 published_at: r.get("published_at"),
             })
@@ -213,7 +243,7 @@ impl OutboxRepository for PgOutboxRepository {
             r#"
             UPDATE outbox_events
             SET retry_count = retry_count + 1,
-                status = CASE WHEN retry_count + 1 >= $2 THEN 'failed' ELSE 'pending' END
+                status = CASE WHEN retry_count + 1 >= $2 THEN 'dead_letter' ELSE 'pending' END
             WHERE id = $1
             "#,
         )
@@ -239,6 +269,7 @@ mod tests {
         );
         assert_eq!(event.status, OutboxStatus::Pending);
         assert_eq!(event.retry_count, 0);
+        assert_eq!(event.version, 1);
         assert!(event.published_at.is_none());
     }
 
@@ -247,6 +278,7 @@ mod tests {
         assert_eq!(OutboxStatus::from_str("pending"), OutboxStatus::Pending);
         assert_eq!(OutboxStatus::from_str("published"), OutboxStatus::Published);
         assert_eq!(OutboxStatus::from_str("failed"), OutboxStatus::Failed);
+        assert_eq!(OutboxStatus::from_str("dead_letter"), OutboxStatus::DeadLetter);
         assert_eq!(OutboxStatus::from_str("unknown"), OutboxStatus::Pending);
     }
 
@@ -262,3 +294,4 @@ mod tests {
         assert!(json.contains("pending"));
     }
 }
+
