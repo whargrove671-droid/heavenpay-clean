@@ -14,7 +14,7 @@ services:
     environment:
       POSTGRES_DB: havenpay
       POSTGRES_USER: havenpay
-      POSTGRES_PASSWORD: havenpay_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD environment variable required}
     ports:
       - "5432:5432"
     volumes:
