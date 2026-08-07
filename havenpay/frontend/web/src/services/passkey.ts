@@ -3,9 +3,10 @@
 export async function registerPasskey(username: string): Promise<{ success: boolean; message: string }> {
   try {
     // 1. Fetch registration options from HavenPay API
-    const optionsRes = await fetch('http://localhost:8080/v1/auth/passkey/register/start', {
+    const optionsRes = await fetch('http://localhost:8080/v1/auth/register/begin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ username }),
     });
 
@@ -27,9 +28,10 @@ export async function registerPasskey(username: string): Promise<{ success: bool
     });
 
     // 3. Complete ceremony at HavenPay API
-    const finishRes = await fetch('http://localhost:8080/v1/auth/passkey/register/finish', {
+    const finishRes = await fetch('http://localhost:8080/v1/auth/register/finish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify(credential),
     });
 
@@ -47,9 +49,10 @@ export async function registerPasskey(username: string): Promise<{ success: bool
 
 export async function authenticatePasskey(username: string): Promise<{ success: boolean; message: string }> {
   try {
-    const optionsRes = await fetch('http://localhost:8080/v1/auth/passkey/login/start', {
+    const optionsRes = await fetch('http://localhost:8080/v1/auth/authenticate/begin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ username }),
     });
 
@@ -63,9 +66,10 @@ export async function authenticatePasskey(username: string): Promise<{ success: 
       publicKey: options,
     });
 
-    const finishRes = await fetch('http://localhost:8080/v1/auth/passkey/login/finish', {
+    const finishRes = await fetch('http://localhost:8080/v1/auth/authenticate/finish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify(credential),
     });
 

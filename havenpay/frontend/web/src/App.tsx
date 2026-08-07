@@ -18,7 +18,7 @@ import {
 
 export const App: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true); // Default true for preview
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'wallet' | 'ledger' | 'admin'>('wallet');
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
