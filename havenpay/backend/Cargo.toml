@@ -68,3 +68,4 @@ havenpay-common = { path = "common" }
 havenpay-identity = { path = "identity" }
 havenpay-ledger = { path = "ledger" }
 havenpay-payments = { path = "payments" }
+havenpay-treasury = { path = "treasury" }

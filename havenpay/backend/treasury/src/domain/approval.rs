@@ -1,0 +1,72 @@
+//! Multi-signature admin approval workflow domain model & state machine.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ApprovalRequestId(pub Uuid);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalStatus {
+    Pending,
+    Approved,
+    Rejected,
+    Expired,
+}
+
+impl ApprovalStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::Expired => "expired",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApprovalSignature {
+    pub id: Uuid,
+    pub request_id: ApprovalRequestId,
+    pub admin_id: Uuid,
+    pub signed_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApprovalRequest {
+    pub id: ApprovalRequestId,
+    pub requester_id: Uuid,
+    pub action_type: String,
+    pub payload_json: serde_json::Value,
+    pub required_approvals: u32,
+    pub current_approvals: u32,
+    pub status: ApprovalStatus,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl ApprovalRequest {
+    pub fn new(
+        requester_id: Uuid,
+        action_type: String,
+        payload_json: serde_json::Value,
+        required_approvals: u32,
+        ttl_hours: i64,
+    ) -> Self {
+        let now = chrono::Utc::now();
+        Self {
+            id: ApprovalRequestId(Uuid::new_v4()),
+            requester_id,
+            action_type,
+            payload_json,
+            required_approvals,
+            current_approvals: 0,
+            status: ApprovalStatus::Pending,
+            created_at: now,
+            expires_at: now + chrono::Duration::hours(ttl_hours),
+        }
+    }
+}
