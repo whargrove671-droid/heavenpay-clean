@@ -1,0 +1,85 @@
+//! OpenTelemetry and structured tracing subscriber setup for HavenPay.
+
+use opentelemetry::{global, KeyValue};
+use opentelemetry_sdk::{
+    trace::{Config, Sampler, Tracer},
+    Resource,
+};
+use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Layer};
+
+/// Telemetry configuration options.
+#[derive(Debug, Clone)]
+pub struct TelemetryConfig {
+    pub service_name: String,
+    pub log_level: String,
+    pub log_format: String,
+    pub otel_endpoint: Option<String>,
+}
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self {
+            service_name: "havenpay-service".to_string(),
+            log_level: "info".to_string(),
+            log_format: "json".to_string(),
+            otel_endpoint: std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT").ok(),
+        }
+    }
+}
+
+/// Initialise the application tracing subscriber with JSON/formatting logs
+/// and optional OpenTelemetry tracer layer.
+pub fn init_telemetry(config: &TelemetryConfig) {
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new(&config.log_level));
+
+    let registry = tracing_subscriber::registry().with(filter);
+
+    if config.log_format == "json" {
+        let fmt_layer = fmt::layer()
+            .json()
+            .with_target(true)
+            .with_thread_ids(false);
+
+        if let Some(tracer) = create_tracer(config) {
+            let otel_layer = tracing_opentelemetry::layer().with_tracer(tracer);
+            let _ = registry.with(fmt_layer).with(otel_layer).try_init();
+        } else {
+            let _ = registry.with(fmt_layer).try_init();
+        }
+    } else {
+        let fmt_layer = fmt::layer().with_target(true);
+
+        if let Some(tracer) = create_tracer(config) {
+            let otel_layer = tracing_opentelemetry::layer().with_tracer(tracer);
+            let _ = registry.with(fmt_layer).with(otel_layer).try_init();
+        } else {
+            let _ = registry.with(fmt_layer).try_init();
+        }
+    }
+}
+
+fn create_tracer(config: &TelemetryConfig) -> Option<Tracer> {
+    if config.otel_endpoint.is_some() {
+        let resource = Resource::new(vec![
+            KeyValue::new("service.name", config.service_name.clone()),
+            KeyValue::new("service.version", env!("CARGO_PKG_VERSION")),
+        ]);
+
+        let tracer = opentelemetry_sdk::trace::TracerProvider::builder()
+            .with_config(Config::default().with_resource(resource).with_sampler(Sampler::AlwaysOn))
+            .build()
+            .tracer(config.service_name.clone());
+
+        global::set_text_map_propagator(opentelemetry_sdk::propagation::TraceContextPropagator::new());
+
+        Some(tracer)
+    } else {
+        None
+    }
+}
+
+/// Shut down telemetry provider and flush traces on exit.
+pub fn shutdown_telemetry() {
+    global::shutdown_tracer_provider();
+}

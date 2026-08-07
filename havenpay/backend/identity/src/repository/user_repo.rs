@@ -92,7 +92,9 @@ impl PgUserRepository {
 #[async_trait]
 impl UserRepository for PgUserRepository {
     async fn create(&self, user: &User) -> Result<(), RepositoryError> {
-        let roles = serde_json::to_value(&user.roles).expect("roles must be serialisable");
+        let roles = serde_json::to_value(&user.roles).map_err(|e| {
+            RepositoryError::Database(sqlx::Error::Decode(format!("roles serialization error: {e}").into()))
+        })?;
 
         sqlx::query!(
             r#"

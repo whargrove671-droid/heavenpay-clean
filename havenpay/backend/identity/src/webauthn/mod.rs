@@ -71,20 +71,13 @@ pub struct WebAuthnManager {
 
 impl WebAuthnManager {
     /// Build a `WebAuthnManager` from the relying-party configuration.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the `WebauthnBuilder` cannot be constructed from the provided
-    /// configuration (invalid RP ID / origin mismatch). This is a programming
-    /// error that should be caught at startup.
-    pub fn new(config: &WebAuthnConfig) -> Self {
+    pub fn new(config: &WebAuthnConfig) -> Result<Self, WebAuthnError> {
         let builder = WebauthnBuilder::new(&config.rp_id, &config.rp_origin)
-            .expect("invalid WebAuthn relying party configuration")
+            .map_err(WebAuthnError::Internal)?
             .rp_name(&config.rp_name);
 
-        Self {
-            webauthn: builder.build().expect("failed to build Webauthn instance"),
-        }
+        let webauthn = builder.build().map_err(WebAuthnError::Internal)?;
+        Ok(Self { webauthn })
     }
 
     // -------------------------------------------------------------------------

@@ -4,6 +4,11 @@
 //! This crate provides a stable contract for standardised error responses and
 //! common domain primitives.
 
+pub mod event_bus;
+pub mod events;
+pub mod repository;
+pub mod telemetry;
+
 use serde::{Deserialize, Serialize};
 use std::fmt;
 

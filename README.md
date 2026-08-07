@@ -8,18 +8,11 @@ The design protects user data through encryption, minimised collection, strong a
 
 ## Contents
 
-- `docs/architecture/01-monorepo-and-engineering-standards.md`
-- `docs/architecture/02-rust-backend-bootstrap.md`
-- `docs/architecture/03-identity-and-authentication.md`
-- `docs/architecture/04-ledger-and-accounting.md`
-- `docs/architecture/05-lightning-payment-processing.md`
-- `docs/architecture/06-treasury-and-fee-management.md`
-- `docs/architecture/07-web-application.md`
-- `docs/architecture/08-mobile-applications.md`
-- `docs/architecture/09-infrastructure-and-operations.md`
-- `docs/architecture/10-security-governance-readiness.md`
-- `PROJECT_ROADMAP.md` — sequenced implementation plan.
-- `ANTI_GRAVITY_PROMPT.txt` — implementation brief for an AI coding agent.
+- `havenpay/docs/ARCHITECTURE.md` — Canonical architecture documentation.
+- `havenpay/docs/SETUP.md` — System setup and local development guide.
+- `havenpay/docs/SECURITY.md` — Security governance policy.
+- `PROJECT_ROADMAP.md` — Sequenced implementation plan.
+- `ANTI_GRAVITY_PROMPT.txt` — Implementation brief for an AI coding agent.
 
 ## System at a glance
 

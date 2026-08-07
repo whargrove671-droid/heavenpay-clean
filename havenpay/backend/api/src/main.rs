@@ -71,11 +71,14 @@ async fn main() -> anyhow::Result<()> {
         .parse::<url::Url>()
         .context("invalid HAVENPAY__WEBAUTHN__RP_ORIGIN")?;
 
-    let webauthn = Arc::new(WebAuthnManager::new(&WebAuthnConfig {
-        rp_id: config.webauthn.rp_id.clone(),
-        rp_name: config.webauthn.rp_name.clone(),
-        rp_origin,
-    }));
+    let webauthn = Arc::new(
+        WebAuthnManager::new(&WebAuthnConfig {
+            rp_id: config.webauthn.rp_id.clone(),
+            rp_name: config.webauthn.rp_name.clone(),
+            rp_origin,
+        })
+        .context("failed to initialize WebAuthn manager")?,
+    );
 
     // Build identity service with Postgres repositories.
     let identity = IdentityService::new(
@@ -169,17 +172,21 @@ fn init_tracing(level: &str, format: &str) {
 /// Wait for a shutdown signal (Ctrl+C or SIGTERM on Unix).
 async fn shutdown_signal() {
     let ctrl_c = async {
-        tokio::signal::ctrl_c()
-            .await
-            .expect("failed to install Ctrl+C handler");
+        if let Err(err) = tokio::signal::ctrl_c().await {
+            tracing::error!(error = %err, "failed to install Ctrl+C handler");
+        }
     };
 
     #[cfg(unix)]
     let terminate = async {
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("failed to install SIGTERM handler")
-            .recv()
-            .await;
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sig) => {
+                sig.recv().await;
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "failed to install SIGTERM handler");
+            }
+        }
     };
 
     #[cfg(not(unix))]
