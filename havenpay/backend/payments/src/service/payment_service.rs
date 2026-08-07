@@ -161,7 +161,17 @@ impl PaymentService {
         // 2. Create pending payment record
         let payment_hash = format!("hash_{}", Uuid::new_v4());
         let payment = Payment::new(user_id, payment_hash, amount_msat, idempotency_key);
-        self.payments.create(&payment).await?;
+        
+        if let Err(e) = self.payments.create(&payment).await {
+            match e {
+                havenpay_payments::repository::invoice_repo::PaymentRepositoryError::Conflict(_) => {
+                    if let Some(existing) = self.payments.find_by_idempotency_key(idempotency_key).await? {
+                        return Ok(existing);
+                    }
+                }
+                other => return Err(other.into()),
+            }
+        }
 
         // 3. Execute via Lightning provider
         match self.provider.pay_invoice(&bolt11).await {
