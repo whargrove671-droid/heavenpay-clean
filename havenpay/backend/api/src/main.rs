@@ -99,14 +99,21 @@ async fn main() -> anyhow::Result<()> {
         Arc::new(havenpay_payments::repository::payment_repo::PgPaymentRepository::new(db.clone())),
     ).with_ledger(ledger.clone());
 
+    // Build treasury service with Postgres repositories.
+    let treasury = havenpay_treasury::TreasuryService::new(
+        Arc::new(havenpay_treasury::repository::policy_repo::PgPolicyRepository::new(db.clone())),
+        Arc::new(havenpay_treasury::repository::approval_repo::PgApprovalRepository::new(db.clone())),
+    ).with_ledger(ledger.clone());
+
     // Build shared application state.
-    let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger), Some(payments));
+    let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger), Some(payments), Some(treasury));
 
     // Build the router with middleware layers.
     let app = health::router()
         .merge(routes::identity::router())
         .merge(routes::ledger::router())
         .merge(routes::payments::router())
+        .merge(routes::treasury::router())
         .merge(openapi::swagger_router())
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))

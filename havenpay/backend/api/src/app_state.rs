@@ -10,6 +10,7 @@ use crate::config::AppConfig;
 use havenpay_identity::IdentityService;
 use havenpay_ledger::LedgerService;
 use havenpay_payments::PaymentService;
+use havenpay_treasury::TreasuryService;
 use sqlx::PgPool;
 
 /// Shared, read-only application state available to all handlers.
@@ -24,6 +25,7 @@ pub struct AppStateInner {
     pub identity: IdentityService,
     pub ledger: Option<LedgerService>,
     pub payments: Option<PaymentService>,
+    pub treasury: Option<TreasuryService>,
 }
 
 impl AppState {
@@ -34,6 +36,7 @@ impl AppState {
         identity: IdentityService,
         ledger: Option<LedgerService>,
         payments: Option<PaymentService>,
+        treasury: Option<TreasuryService>,
     ) -> Self {
         Self {
             inner: Arc::new(AppStateInner {
@@ -42,6 +45,7 @@ impl AppState {
                 identity,
                 ledger,
                 payments,
+                treasury,
             }),
         }
     }
@@ -85,5 +89,13 @@ impl AppState {
             .payments
             .as_ref()
             .expect("payments service not initialized")
+    }
+
+    /// Returns a reference to the treasury service.
+    pub fn treasury(&self) -> &TreasuryService {
+        self.inner
+            .treasury
+            .as_ref()
+            .expect("treasury service not initialized")
     }
 }
