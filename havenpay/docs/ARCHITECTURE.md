@@ -75,7 +75,8 @@ For detailed architectural rationale and technical decisions, consult our ADR su
 - [ADR 0005: Application Service Layer Architecture](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0005-application-service-layer.md)
 - [ADR 0006: Dedicated Platform Verification Suite & Test Hierarchy](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0006-platform-verification-suite.md)
 
-See [VERIFICATION.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/VERIFICATION.md) for full details on executing platform consistency and disaster recovery verification suites.
+See [VERIFICATION.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/VERIFICATION.md) for details on executing platform consistency verification suites, and [ENGINEERING_SCORECARD.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/ENGINEERING_SCORECARD.md) for release quality gates and performance benchmark targets.
+
 
 
 ## Compliance Notice

@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Complete operational testing guide (`docs/VERIFICATION.md`).
 - **Architecture Decision Records (ADRs 0001 - 0006)**:
   - Formal ADR suite in `havenpay/docs/architecture/adr/`: Ledger Architecture (0001), Transactional Outbox (0002), Event Bus Abstraction (0003), Idempotency Middleware (0004), Application Service Layer (0005), and Platform Verification Suite (0006).
+- **Engineering Scorecard Framework**:
+  - Created [ENGINEERING_SCORECARD.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/ENGINEERING_SCORECARD.md) establishing quantitative release quality gates ($p_{95}$ latency targets, zero-vulnerability policies, test coverage thresholds) and staged pre-beta rollout criteria.
+
 
 ## [1.0.0] - 2026-08-07
 
