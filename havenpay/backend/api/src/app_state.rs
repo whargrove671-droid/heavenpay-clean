@@ -27,6 +27,7 @@ pub struct AppStateInner {
     pub payments: Option<PaymentService>,
     pub treasury: Option<TreasuryService>,
     pub rate_limiter: Arc<crate::middleware::rate_limit::RateLimiter>,
+    pub idempotency: Arc<dyn havenpay_common::idempotency::IdempotencyRepository>,
 }
 
 impl AppState {
@@ -43,6 +44,8 @@ impl AppState {
             config.rate_limit.max_attempts,
             config.rate_limit.window_secs,
         ));
+        let idempotency: Arc<dyn havenpay_common::idempotency::IdempotencyRepository> =
+            Arc::new(havenpay_common::idempotency::PgIdempotencyRepository::new(db.clone()));
 
         Self {
             inner: Arc::new(AppStateInner {
@@ -53,8 +56,14 @@ impl AppState {
                 payments,
                 treasury,
                 rate_limiter,
+                idempotency,
             }),
         }
+    }
+
+    /// Returns a reference to the idempotency repository.
+    pub fn idempotency(&self) -> &Arc<dyn havenpay_common::idempotency::IdempotencyRepository> {
+        &self.inner.idempotency
     }
 
     /// Returns a reference to the rate limiter.
