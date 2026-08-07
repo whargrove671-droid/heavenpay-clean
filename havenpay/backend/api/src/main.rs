@@ -8,6 +8,7 @@ mod app_state;
 mod config;
 mod errors;
 mod middleware;
+mod openapi;
 mod routes;
 
 use app_state::AppState;
@@ -90,6 +91,7 @@ async fn main() -> anyhow::Result<()> {
     // Build the router with middleware layers.
     let app = health::router()
         .merge(routes::identity::router())
+        .merge(openapi::swagger_router())
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))
         .with_state(state);

@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Health check endpoints: `/`, `/health`, `/ready`, `/live`, `/version`
 - Typed API error responses with standardised format
 - Initial database migration (users, devices, sessions, audit_logs stubs)
+- Identity domain & HTTP handlers for WebAuthn passkey registration, authentication, device management, and sessions
+- Tamper-evident security audit log module (`AuditRepository`, `PgAuditRepository`) and security event tracking
+- Sliding-window in-memory and configurable rate limiting middleware (`rate_limit_middleware`) with `429 Too Many Requests`
+- RBAC middleware (`RequireAdmin` extractor) for role-based route authorization
+- Account recovery flow module (`generate_recovery_codes`, `PgRecoveryRepository`) and DB migration `20260807000003_recovery_codes.sql`
+- OpenAPI 3.1 specification auto-generation and Swagger UI route (`/api-docs`) via `utoipa`
+- `havenpay-ledger` crate (Phase 3 skeleton) for append-only double-entry accounting with `Money` minor-unit arithmetic, `JournalEntry`, `Account`, and DB migration `20260807000004_ledger_schema.sql`
 - Docker Compose development stack (PostgreSQL 15, Redis 7, Prometheus, Grafana)
 - Multi-stage Dockerfile for production builds
 - GitHub Actions CI pipeline (format, lint, build, test, audit)

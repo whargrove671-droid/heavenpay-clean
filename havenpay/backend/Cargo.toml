@@ -1,5 +1,5 @@
 [workspace]
-members = ["api", "common", "identity"]
+members = ["api", "common", "identity", "ledger"]
 resolver = "2"
 
 [workspace.package]
@@ -34,6 +34,10 @@ url = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
+# Documentation / OpenAPI
+utoipa = { version = "4", features = ["axum_extras", "uuid", "chrono"] }
+utoipa-swagger-ui = { version = "7", features = ["axum"] }
+
 # Configuration
 config = "0.14"
 dotenvy = "0.15"
@@ -59,3 +63,4 @@ hex = "0.4"
 # Internal crates
 havenpay-common = { path = "common" }
 havenpay-identity = { path = "identity" }
+havenpay-ledger = { path = "ledger" }
