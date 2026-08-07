@@ -1,0 +1,47 @@
+# Build
+/target/
+**/target/
+
+# Dependencies
+Cargo.lock
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker volumes
+infrastructure/docker/data/
+
+# Logs
+*.log
+logs/
+
+# Node (frontend/mobile)
+node_modules/
+.next/
+dist/
+build/
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+*.iml 
+
+# Coverage
+coverage/
+*.lcov
+tarpaulin-report.html

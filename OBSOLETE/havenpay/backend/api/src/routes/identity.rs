@@ -1,0 +1,321 @@
+//! Identity HTTP routes — WebAuthn registration and authentication.
+//!
+//! ## Endpoints
+//!
+//! | Method | Path                              | Description                            |
+//! |--------|-----------------------------------|----------------------------------------|
+//! | POST   | `/v1/auth/register/begin`         | Start passkey registration ceremony    |
+//! | POST   | `/v1/auth/register/finish`        | Complete passkey registration          |
+//! | POST   | `/v1/auth/authenticate/begin`     | Start passkey authentication ceremony  |
+//! | POST   | `/v1/auth/authenticate/finish`    | Complete passkey authentication        |
+//! | DELETE | `/v1/auth/session`                | Revoke the current session (logout)    |
+//! | GET    | `/v1/users/me`                    | Get own user profile                   |
+//!
+//! ## WebAuthn Ceremony Flow
+//!
+//! ```text
+//! Client                           Server
+//!   |  POST /register/begin         |
+//!   | --------------------------->  |  Creates pending user + device
+//!   |  { user_id, options_json }    |  Returns challenge options
+//!   | <---------------------------  |  Server persists challenge state
+//!   |                               |
+//!   |  [user interacts with authn.] |
+//!   |                               |
+//!   |  POST /register/finish        |
+//!   | --------------------------->  |  Verifies attestation
+//!   |  { user_id, response_json }   |  Activates user + device
+//!   |  { bearer_token, session_id } |  Returns session
+//!   | <---------------------------  |
+//! ```
+
+use axum::{
+    extract::{Extension, State},
+    http::StatusCode,
+    response::IntoResponse,
+    routing::{delete, get, post},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    app_state::AppState,
+    errors::ApiError,
+    middleware::auth::CurrentUser,
+};
+use havenpay_identity::domain::session::SessionId;
+use havenpay_identity::domain::user::UserId;
+use havenpay_identity::domain::device::DeviceId;
+
+/// Build the identity router.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        // Registration ceremony
+        .route("/v1/auth/register/begin", post(register_begin))
+        .route("/v1/auth/register/finish", post(register_finish))
+        // Authentication ceremony
+        .route("/v1/auth/authenticate/begin", post(authenticate_begin))
+        .route("/v1/auth/authenticate/finish", post(authenticate_finish))
+        // Session management
+        .route("/v1/auth/session", delete(revoke_session))
+        // User profile
+        .route("/v1/users/me", get(get_me))
+}
+
+// ============================================================================
+// Request / Response types
+// ============================================================================
+
+#[derive(Debug, Deserialize)]
+struct RegisterBeginRequest {
+    /// Optional pseudonymous display name.
+    display_name: Option<String>,
+    /// Human-readable device label (e.g. "iPhone 15").
+    device_name: String,
+}
+
+#[derive(Debug, Serialize)]
+struct RegisterBeginResponse {
+    user_id: String,
+    device_id: String,
+    /// WebAuthn `PublicKeyCredentialCreationOptions` — forward to the authenticator.
+    options: serde_json::Value,
+    /// Server-side challenge state. The client must echo this back in the finish step.
+    /// In production this would be stored in a short-lived server-side session or cookie,
+    /// not returned to the client. This is returned for simplicity during development.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    _dev_state: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RegisterFinishRequest {
+    user_id: String,
+    device_id: String,
+    /// Server-side challenge state from the begin step.
+    state: String,
+    /// JSON response from the authenticator (`navigator.credentials.create()` result).
+    response: serde_json::Value,
+}
+
+#[derive(Debug, Serialize)]
+struct RegisterFinishResponse {
+    session_id: String,
+    /// Opaque bearer token. Include as `Authorization: Bearer <token>` header.
+    bearer_token: String,
+    expires_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct AuthenticateBeginRequest {
+    user_id: String,
+}
+
+#[derive(Debug, Serialize)]
+struct AuthenticateBeginResponse {
+    /// WebAuthn `PublicKeyCredentialRequestOptions` — forward to the authenticator.
+    options: serde_json::Value,
+    /// Development-only: server-side challenge state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    _dev_state: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AuthenticateFinishRequest {
+    user_id: String,
+    device_id: String,
+    /// Server-side challenge state from the begin step.
+    state: String,
+    /// JSON response from the authenticator (`navigator.credentials.get()` result).
+    response: serde_json::Value,
+}
+
+#[derive(Debug, Serialize)]
+struct AuthenticateFinishResponse {
+    session_id: String,
+    bearer_token: String,
+    expires_at: String,
+}
+
+#[derive(Debug, Serialize)]
+struct UserProfileResponse {
+    id: String,
+    display_name: Option<String>,
+    status: String,
+    roles: Vec<String>,
+}
+
+// ============================================================================
+// Handlers
+// ============================================================================
+
+/// `POST /v1/auth/register/begin`
+async fn register_begin(
+    State(state): State<AppState>,
+    Json(body): Json<RegisterBeginRequest>,
+) -> Result<(StatusCode, Json<RegisterBeginResponse>), ApiError> {
+    let result = state
+        .identity()
+        .begin_registration(body.display_name, body.device_name)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "register begin failed");
+            ApiError::internal(e)
+        })?;
+
+    let options: serde_json::Value = serde_json::from_str(&result.options_json)
+        .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
+
+    Ok((
+        StatusCode::OK,
+        Json(RegisterBeginResponse {
+            user_id: result.user_id.to_string(),
+            device_id: result.device_id.to_string(),
+            options,
+            // Return state to client for dev convenience. In production, store
+            // this in a server-side cache (Redis) keyed by a session cookie.
+            _dev_state: Some(result.state_json),
+        }),
+    ))
+}
+
+/// `POST /v1/auth/register/finish`
+async fn register_finish(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<RegisterFinishRequest>,
+) -> Result<(StatusCode, Json<RegisterFinishResponse>), ApiError> {
+    let user_id = parse_uuid_user_id(&body.user_id)?;
+    let device_id = parse_uuid_device_id(&body.device_id)?;
+    let response_json = serde_json::to_string(&body.response)
+        .map_err(|e| ApiError::invalid_request(format!("invalid response: {e}")))?;
+
+    let ip = headers
+        .get("x-forwarded-for")
+        .or_else(|| headers.get("x-real-ip"))
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let ua = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+
+    let result = state
+        .identity()
+        .finish_registration(user_id, device_id, &body.state, &response_json, ip, ua)
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = %e, "register finish failed");
+            ApiError::client(havenpay_common::ErrorCode::InvalidRequest, e.to_string())
+        })?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(RegisterFinishResponse {
+            session_id: result.session_id.to_string(),
+            bearer_token: result.bearer_token,
+            expires_at: result.expires_at.to_rfc3339(),
+        }),
+    ))
+}
+
+/// `POST /v1/auth/authenticate/begin`
+async fn authenticate_begin(
+    State(state): State<AppState>,
+    Json(body): Json<AuthenticateBeginRequest>,
+) -> Result<Json<AuthenticateBeginResponse>, ApiError> {
+    let user_id = parse_uuid_user_id(&body.user_id)?;
+
+    // TODO: load passkeys from webauthn_credentials table.
+    // For now we begin with an empty list (discoverable-credential flow
+    // would not require pre-loaded credentials).
+    let passkeys = vec![];
+
+    let result = state
+        .identity()
+        .begin_authentication(user_id, passkeys)
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = %e, "authentication begin failed");
+            ApiError::internal(e)
+        })?;
+
+    let options: serde_json::Value = serde_json::from_str(&result.options_json)
+        .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
+
+    Ok(Json(AuthenticateBeginResponse {
+        options,
+        _dev_state: Some(result.state_json),
+    }))
+}
+
+/// `POST /v1/auth/authenticate/finish`
+async fn authenticate_finish(
+    State(_state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<AuthenticateFinishRequest>,
+) -> Result<Json<AuthenticateFinishResponse>, ApiError> {
+    let _user_id = parse_uuid_user_id(&body.user_id)?;
+    let _device_id = parse_uuid_device_id(&body.device_id)?;
+    let _response_json = serde_json::to_string(&body.response)
+        .map_err(|e| ApiError::invalid_request(format!("invalid response: {e}")))?;
+    let _ua = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+
+    // TODO: load the specific passkey from the DB using the credential_id in the response.
+    // This is a stub that will fail until the WebAuthnCredentialRepository is implemented.
+    Err(ApiError::client(
+        havenpay_common::ErrorCode::InvalidRequest,
+        "authenticate/finish: passkey credential repository not yet implemented".to_string(),
+    ))
+}
+
+/// `DELETE /v1/auth/session` — revoke the current session (logout).
+async fn revoke_session(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Result<StatusCode, ApiError> {
+    state
+        .identity()
+        .revoke_session(current_user.session_id)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /v1/users/me` — get the authenticated user's profile.
+async fn get_me(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Result<Json<UserProfileResponse>, ApiError> {
+    let user = state
+        .identity()
+        .get_user(current_user.user_id)
+        .await
+        .map_err(|e| ApiError::internal(e))?;
+
+    Ok(Json(UserProfileResponse {
+        id: user.id.to_string(),
+        display_name: user.display_name,
+        status: user.status.to_string(),
+        roles: user.roles.iter().map(|r| r.to_string()).collect(),
+    }))
+}
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+fn parse_uuid_user_id(s: &str) -> Result<UserId, ApiError> {
+    s.parse::<uuid::Uuid>()
+        .map(UserId)
+        .map_err(|_| ApiError::invalid_request(format!("invalid user_id: {s}")))
+}
+
+fn parse_uuid_device_id(s: &str) -> Result<DeviceId, ApiError> {
+    s.parse::<uuid::Uuid>()
+        .map(DeviceId)
+        .map_err(|_| ApiError::invalid_request(format!("invalid device_id: {s}")))
+}

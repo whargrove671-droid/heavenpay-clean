@@ -1,0 +1,190 @@
+//! Layered application configuration.
+//!
+//! Configuration is resolved in order of precedence (highest wins):
+//! 1. Environment variables prefixed `HAVENPAY__` (double underscore = nesting)
+//! 2. `.env` file (loaded by dotenvy)
+//! 3. `config/default.toml` (if present)
+//! 4. Hard-coded defaults in this module
+//!
+//! Secrets (database passwords, API keys) must come from environment variables
+//! or a secrets manager — never hard-coded.
+
+use config::{Config, Environment, File};
+use serde::Deserialize;
+
+/// Top-level application configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AppConfig {
+    pub server: ServerConfig,
+    pub database: DatabaseConfig,
+    pub log: LogConfig,
+    pub build: BuildConfig,
+    pub webauthn: WebAuthnConfig,
+    pub session: SessionConfig,
+}
+
+/// HTTP server settings.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ServerConfig {
+    /// Bind address (default: `0.0.0.0`).
+    #[serde(default = "default_host")]
+    pub host: String,
+
+    /// Bind port (default: `3000`).
+    #[serde(default = "default_port")]
+    pub port: u16,
+}
+
+/// PostgreSQL connection settings.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DatabaseConfig {
+    /// PostgreSQL connection URL.
+    pub url: String,
+
+    /// Maximum number of connections in the pool.
+    #[serde(default = "default_max_connections")]
+    pub max_connections: u32,
+
+    /// Connection timeout in seconds.
+    #[serde(default = "default_connect_timeout_secs")]
+    pub connect_timeout_secs: u64,
+}
+
+/// Structured logging settings.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LogConfig {
+    /// Log level filter (e.g. `info`, `debug`, `warn`).
+    #[serde(default = "default_log_level")]
+    pub level: String,
+
+    /// Output format: `json` or `pretty`.
+    #[serde(default = "default_log_format")]
+    pub format: String,
+}
+
+/// Build metadata injected by CI.
+#[derive(Debug, Clone, Deserialize)]
+pub struct BuildConfig {
+    /// Semantic version string.
+    #[serde(default = "default_version")]
+    pub version: String,
+
+    /// Git commit SHA.
+    #[serde(default = "default_sha")]
+    pub sha: String,
+}
+/// WebAuthn / Passkey relying-party settings.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WebAuthnConfig {
+    /// The relying party ID (effective domain, e.g. "havenpay.io").
+    #[serde(default = "default_rp_id")]
+    pub rp_id: String,
+
+    /// Human-readable relying party name shown by the authenticator.
+    #[serde(default = "default_rp_name")]
+    pub rp_name: String,
+
+    /// Full origin URL (e.g. "https://havenpay.io").
+    #[serde(default = "default_rp_origin")]
+    pub rp_origin: String,
+}
+
+/// Session configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SessionConfig {
+    /// Session TTL in hours (default: 24).
+    #[serde(default = "default_session_ttl_hours")]
+    pub ttl_hours: i64,
+}
+
+
+fn default_host() -> String {
+    "0.0.0.0".to_string()
+}
+
+fn default_port() -> u16 {
+    3000
+}
+
+fn default_max_connections() -> u32 {
+    10
+}
+
+fn default_connect_timeout_secs() -> u64 {
+    5
+}
+
+fn default_log_level() -> String {
+    "info".to_string()
+}
+
+fn default_log_format() -> String {
+    "json".to_string()
+}
+
+fn default_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+fn default_sha() -> String {
+    "development".to_string()
+}
+
+fn default_rp_id() -> String {
+    "localhost".to_string()
+}
+
+fn default_rp_name() -> String {
+    "HavenPay".to_string()
+}
+
+fn default_rp_origin() -> String {
+    "http://localhost:3000".to_string()
+}
+
+fn default_session_ttl_hours() -> i64 {
+    24
+}
+
+impl AppConfig {
+    /// Load configuration from all sources.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if required values (e.g. `database.url`) are missing
+    /// or if deserialization fails.
+    pub fn load() -> Result<Self, config::ConfigError> {
+        let builder = Config::builder()
+            // Layer 1: optional config file
+            .add_source(File::with_name("config/default").required(false))
+            // Layer 2: environment variables (HAVENPAY__SERVER__PORT = server.port)
+            .add_source(
+                Environment::with_prefix("HAVENPAY")
+                    .separator("__")
+                    .try_parsing(true),
+            );
+
+        builder.build()?.try_deserialize()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_sensible() {
+        assert_eq!(default_host(), "0.0.0.0");
+        assert_eq!(default_port(), 3000);
+        assert_eq!(default_max_connections(), 10);
+        assert_eq!(default_connect_timeout_secs(), 5);
+        assert_eq!(default_log_level(), "info");
+        assert_eq!(default_log_format(), "json");
+    }
+
+    #[test]
+    fn build_config_defaults() {
+        assert!(!default_version().is_empty());
+        assert_eq!(default_sha(), "development");
+    }
+}
