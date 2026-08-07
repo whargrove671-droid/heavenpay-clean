@@ -114,12 +114,11 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger), Some(payments), Some(treasury));
 
     // Configure CORS layer bound to RP origin.
+    let origin_header = axum::http::HeaderValue::from_str(&config.webauthn.rp_origin)
+        .unwrap_or_else(|_| axum::http::HeaderValue::from_static("http://localhost:3000"));
+
     let cors = tower_http::cors::CorsLayer::new()
-        .allow_origin(
-            config.webauthn.rp_origin
-                .parse::<tower_http::cors::AllowOrigin>()
-                .unwrap_or_else(|_| tower_http::cors::AllowOrigin::exact("http://localhost:3000".parse().unwrap())),
-        )
+        .allow_origin(tower_http::cors::AllowOrigin::exact(origin_header))
         .allow_methods([
             axum::http::Method::GET,
             axum::http::Method::POST,
@@ -148,6 +147,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let app = router
+        .layer(axum_mw::from_fn_with_state(state.clone(), middleware::rate_limit::rate_limit_middleware))
         .layer(axum_mw::from_fn(middleware::security_headers::security_headers_middleware))
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))
