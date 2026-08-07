@@ -103,23 +103,31 @@ impl PaymentService {
     }
 
     /// Process settlement of an inbound invoice and post financial entry to ledger.
+    ///
+    /// Settlement order: ledger entry is posted first, then the invoice is marked
+    /// settled.  This ensures that a ledger failure leaves the invoice retryable
+    /// (still pending) instead of silently swallowing the credit.
     pub async fn process_settlement(&self, payment_hash: &str) -> Result<(), PaymentServiceError> {
-        let invoice = match self.invoices.mark_settled(payment_hash).await {
-            Ok(inv) => inv,
+        // Look up the invoice — it must exist and be pending.
+        let invoice = match self.invoices.find_by_hash(payment_hash).await {
+            Ok(inv) if inv.status == InvoiceStatus::Pending => inv,
+            Ok(_) => {
+                // Already settled or in a terminal state — skip.
+                return Ok(());
+            }
             Err(crate::repository::invoice_repo::PaymentRepositoryError::NotFound) => {
-                // Invoice is already settled or not pending — skip posting ledger credit
                 return Ok(());
             }
             Err(e) => return Err(e.into()),
         };
-        tracing::info!(payment_hash = %payment_hash, "marked invoice settled");
 
-        // If ledger service is configured, post double-entry transaction
+        // Post ledger entry FIRST (before marking settled).
         if let Some(ledger) = &self.ledger {
-            // Find system accounts by code
             let accounts = ledger.list_accounts().await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
             let liquidity_acc = accounts.iter().find(|a| a.code == "1000");
-            let liability_acc = accounts.iter().find(|a| a.code == "2000");
+            let user_code = format!("2000-{}", invoice.user_id);
+            let liability_acc = accounts.iter().find(|a| a.code == user_code)
+                .or_else(|| accounts.iter().find(|a| a.code == "2000"));
             let fee_acc = accounts.iter().find(|a| a.code == "4000");
 
             if let (Some(liq), Some(liab), Some(fee)) = (liquidity_acc, liability_acc, fee_acc) {
@@ -135,13 +143,26 @@ impl PaymentService {
                     (fee.id, EntryDirection::Credit, Money::new(fee_sats)),
                 ];
 
+                // This is idempotent — safe to retry.
                 if let Err(e) = ledger.post_transaction(idempotency_key, format!("Settlement for invoice {payment_hash}"), lines).await {
-                    tracing::error!(error = %e, payment_hash = %payment_hash, "failed to post settlement to ledger");
+                    tracing::error!(error = %e, payment_hash = %payment_hash, "failed to post settlement to ledger — invoice stays pending for retry");
                     return Err(PaymentServiceError::Internal(e.into()));
                 }
                 tracing::info!(payment_hash = %payment_hash, amount_sats, fee_sats, "settlement ledger entry posted successfully");
             }
         }
+
+        // Ledger succeeded (or no ledger configured) — now mark settled.
+        match self.invoices.mark_settled(payment_hash).await {
+            Ok(_) => {
+                tracing::info!(payment_hash = %payment_hash, "marked invoice settled");
+            }
+            Err(crate::repository::invoice_repo::PaymentRepositoryError::NotFound) => {
+                // Race: another worker already settled it.  Ledger entry was
+                // idempotent so no double-credit.
+            }
+            Err(e) => return Err(e.into()),
+        };
 
         Ok(())
     }
