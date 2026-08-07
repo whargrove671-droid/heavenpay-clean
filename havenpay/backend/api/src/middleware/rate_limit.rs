@@ -61,18 +61,31 @@ impl RateLimiter {
 }
 
 /// Rate limiting middleware function.
+///
+/// Client IP resolution: prefers the actual TCP peer address via
+/// `ConnectInfo<SocketAddr>` to prevent spoofing.  Falls back to
+/// `X-Forwarded-For` / `X-Real-Ip` headers only when `ConnectInfo` is
+/// unavailable (e.g., unit tests).
 pub async fn rate_limit_middleware(
     State(state): State<AppState>,
     request: Request<Body>,
     next: Next,
 ) -> Response {
+    // Prefer the TCP-level peer address (not spoofable).
     let client_ip = request
-        .headers()
-        .get("x-forwarded-for")
-        .or_else(|| request.headers().get("x-real-ip"))
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("127.0.0.1")
-        .to_string();
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|ci| ci.0.ip().to_string())
+        .unwrap_or_else(|| {
+            // Fallback for environments without ConnectInfo.
+            request
+                .headers()
+                .get("x-forwarded-for")
+                .or_else(|| request.headers().get("x-real-ip"))
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("127.0.0.1")
+                .to_string()
+        });
 
     let path = request.uri().path().to_string();
     let rate_key = format!("{}:{}", path, client_ip);
