@@ -75,6 +75,7 @@ async fn create_invoice(
 
 async fn get_invoice(
     State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
     Path(hash): Path<String>,
 ) -> Result<Json<Invoice>, ApiError> {
     let invoice = state
@@ -82,6 +83,13 @@ async fn get_invoice(
         .get_invoice(&hash)
         .await
         .map_err(|e| ApiError::internal(e))?;
+
+    if invoice.user_id != current_user.user_id.0 {
+        return Err(ApiError::client(
+            havenpay_common::ErrorCode::Forbidden,
+            "access denied to requested invoice".to_string(),
+        ));
+    }
 
     Ok(Json(invoice))
 }
@@ -91,6 +99,21 @@ async fn send_payment(
     Extension(current_user): Extension<CurrentUser>,
     Json(body): Json<SendPaymentRequest>,
 ) -> Result<(StatusCode, Json<Payment>), ApiError> {
+    // HAVEN-HIGH-02: Enforce ledger liability balance check
+    if let Ok(ledger) = state.ledger_service() {
+        let user_id = havenpay_common::types::UserId(current_user.user_id.0);
+        if let Ok(account) = ledger.get_user_account(user_id).await {
+            let balance_sats = ledger.get_account_balance(account.id).await.unwrap_or(0);
+            let req_sats = body.amount_msat / 1000;
+            if balance_sats < req_sats as i64 {
+                return Err(ApiError::client(
+                    havenpay_common::ErrorCode::InsufficientFunds,
+                    "insufficient liability account balance for payout".to_string(),
+                ));
+            }
+        }
+    }
+
     let payment = state
         .payments()
         .send_payment(
