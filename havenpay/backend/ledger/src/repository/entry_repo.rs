@@ -39,22 +39,24 @@ impl PgEntryRepository {
     }
 }
 
+use sqlx::Row;
+
 #[async_trait]
 impl EntryRepository for PgEntryRepository {
     async fn post_entry(&self, entry: &JournalEntry) -> Result<(), LedgerRepositoryError> {
         let mut tx = self.pool.begin().await?;
 
         // 1. Insert header
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO journal_entries (id, idempotency_key, description, created_at)
             VALUES ($1, $2, $3, $4)
             "#,
-            entry.id.0,
-            entry.idempotency_key,
-            entry.description,
-            entry.created_at,
         )
+        .bind(entry.id.0)
+        .bind(entry.idempotency_key)
+        .bind(&entry.description)
+        .bind(entry.created_at)
         .execute(&mut *tx)
         .await
         .map_err(|e| match e {
@@ -69,18 +71,18 @@ impl EntryRepository for PgEntryRepository {
 
         // 2. Insert lines
         for line in &entry.lines {
-            sqlx::query!(
+            sqlx::query(
                 r#"
                 INSERT INTO entry_lines (id, entry_id, account_id, direction, amount_minor, created_at)
                 VALUES ($1, $2, $3, $4, $5, $6)
                 "#,
-                line.id,
-                line.entry_id.0,
-                line.account_id.0,
-                line.direction.as_str(),
-                line.amount.amount_minor,
-                entry.created_at,
             )
+            .bind(line.id)
+            .bind(line.entry_id.0)
+            .bind(line.account_id.0)
+            .bind(line.direction.as_str())
+            .bind(line.amount.amount_minor)
+            .bind(entry.created_at)
             .execute(&mut *tx)
             .await?;
         }
@@ -90,52 +92,53 @@ impl EntryRepository for PgEntryRepository {
     }
 
     async fn find_by_id(&self, id: EntryId) -> Result<JournalEntry, LedgerRepositoryError> {
-        let entry_row = sqlx::query!(
+        let entry_row = sqlx::query(
             r#"
             SELECT id, idempotency_key, description, created_at
             FROM journal_entries
             WHERE id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(LedgerRepositoryError::NotFound)?;
 
-        let line_rows = sqlx::query!(
+        let line_rows = sqlx::query(
             r#"
             SELECT id, entry_id, account_id, direction, amount_minor
             FROM entry_lines
             WHERE entry_id = $1
             "#,
-            id.0,
         )
+        .bind(id.0)
         .fetch_all(&self.pool)
         .await?;
 
         let lines = line_rows
             .into_iter()
             .map(|r| {
-                let direction = match r.direction.as_str() {
+                let dir_str: String = r.get("direction");
+                let direction = match dir_str.as_str() {
                     "debit" => EntryDirection::Debit,
                     _ => EntryDirection::Credit,
                 };
                 EntryLine {
-                    id: r.id,
-                    entry_id: EntryId(r.entry_id),
-                    account_id: AccountId(r.account_id),
+                    id: r.get("id"),
+                    entry_id: EntryId(r.get("entry_id")),
+                    account_id: AccountId(r.get("account_id")),
                     direction,
-                    amount: Money::new(r.amount_minor),
+                    amount: Money::new(r.get("amount_minor")),
                 }
             })
             .collect();
 
         Ok(JournalEntry {
-            id: EntryId(entry_row.id),
-            idempotency_key: entry_row.idempotency_key,
-            description: entry_row.description,
+            id: EntryId(entry_row.get("id")),
+            idempotency_key: entry_row.get("idempotency_key"),
+            description: entry_row.get("description"),
             lines,
-            created_at: entry_row.created_at,
+            created_at: entry_row.get("created_at"),
         })
     }
 
@@ -143,19 +146,22 @@ impl EntryRepository for PgEntryRepository {
         &self,
         idempotency_key: Uuid,
     ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
-        let entry_row = sqlx::query!(
+        let entry_row = sqlx::query(
             r#"
             SELECT id
             FROM journal_entries
             WHERE idempotency_key = $1
             "#,
-            idempotency_key,
         )
+        .bind(idempotency_key)
         .fetch_optional(&self.pool)
         .await?;
 
         match entry_row {
-            Some(row) => Ok(Some(self.find_by_id(EntryId(row.id)).await?)),
+            Some(row) => {
+                let entry_id: Uuid = row.get("id");
+                Ok(Some(self.find_by_id(EntryId(entry_id)).await?))
+            }
             None => Ok(None),
         }
     }
@@ -165,17 +171,17 @@ impl EntryRepository for PgEntryRepository {
         account_id: AccountId,
     ) -> Result<Money, LedgerRepositoryError> {
         // Query account type first
-        let account_row = sqlx::query!(
+        let account_row = sqlx::query(
             r#"
             SELECT type FROM accounts WHERE id = $1
             "#,
-            account_id.0,
         )
+        .bind(account_id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or(LedgerRepositoryError::NotFound)?;
 
-        let sum_row = sqlx::query!(
+        let sum_row = sqlx::query(
             r#"
             SELECT
                 COALESCE(SUM(CASE WHEN direction = 'debit' THEN amount_minor ELSE 0 END), 0) as total_debit,
@@ -183,15 +189,16 @@ impl EntryRepository for PgEntryRepository {
             FROM entry_lines
             WHERE account_id = $1
             "#,
-            account_id.0,
         )
+        .bind(account_id.0)
         .fetch_one(&self.pool)
         .await?;
 
-        let total_debit = sum_row.total_debit.unwrap_or(0);
-        let total_credit = sum_row.total_credit.unwrap_or(0);
+        let total_debit: i64 = sum_row.get("total_debit");
+        let total_credit: i64 = sum_row.get("total_credit");
+        let account_type: String = account_row.get("type");
 
-        let balance = match account_row.r#type.as_str() {
+        let balance = match account_type.as_str() {
             "asset" | "expense" => total_debit - total_credit,
             _ => total_credit - total_debit,
         };

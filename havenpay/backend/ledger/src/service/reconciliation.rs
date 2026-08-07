@@ -15,8 +15,10 @@ pub struct ReconciliationReport {
     pub variance: i64,
 }
 
+use sqlx::Row;
+
 pub async fn run_reconciliation(pool: &PgPool) -> Result<ReconciliationReport, sqlx::Error> {
-    let rows = sqlx::query!(
+    let rows = sqlx::query(
         r#"
         SELECT
             a.type as account_type,
@@ -37,10 +39,11 @@ pub async fn run_reconciliation(pool: &PgPool) -> Result<ReconciliationReport, s
     let mut expenses = 0i64;
 
     for r in rows {
-        let debits = r.total_debit.unwrap_or(0);
-        let credits = r.total_credit.unwrap_or(0);
+        let account_type: String = r.get("account_type");
+        let debits: i64 = r.get("total_debit");
+        let credits: i64 = r.get("total_credit");
 
-        match r.account_type.as_str() {
+        match account_type.as_str() {
             "asset" => assets += debits - credits,
             "liability" => liabilities += credits - debits,
             "equity" => equity += credits - debits,
