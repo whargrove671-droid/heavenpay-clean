@@ -13,19 +13,20 @@ pub struct GeneratedRecoveryCodes {
     pub raw_codes: Vec<String>,
 }
 
-/// Generate 8 unique 16-character recovery codes (e.g. `XXXX-XXXX-XXXX-XXXX`).
+/// Generate 8 unique recovery codes with 128-bit entropy each.
+/// Format: `XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX` (32 hex chars, 4 groups of 8).
 pub fn generate_recovery_codes() -> GeneratedRecoveryCodes {
     let mut raw_codes = Vec::with_capacity(8);
     for _ in 0..8 {
-        let mut bytes = [0u8; 8];
+        let mut bytes = [0u8; 16]; // 128-bit entropy
         rand::thread_rng().fill_bytes(&mut bytes);
         let hex_str = hex::encode(bytes).to_uppercase();
         let formatted = format!(
             "{}-{}-{}-{}",
-            &hex_str[0..4],
-            &hex_str[4..8],
-            &hex_str[8..12],
-            &hex_str[12..16]
+            &hex_str[0..8],
+            &hex_str[8..16],
+            &hex_str[16..24],
+            &hex_str[24..32]
         );
         raw_codes.push(formatted);
     }
