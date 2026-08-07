@@ -1,0 +1,137 @@
+//! HavenPay API Server
+//!
+//! Entry point for the HavenPay backend. Initialises configuration, logging,
+//! database connection pool, HTTP middleware, and routes, then serves traffic
+//! until a graceful shutdown signal is received.
+
+mod app_state;
+mod config;
+mod errors;
+mod middleware;
+mod routes;
+
+use app_state::AppState;
+use config::AppConfig;
+use middleware::{logging::logging_middleware, request_id::request_id_middleware};
+use routes::health;
+
+use anyhow::Context;
+use axum::middleware as axum_mw;
+use sqlx::postgres::PgPoolOptions;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tracing_subscriber::{fmt, EnvFilter};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // Load .env file if present (ignored in production).
+    dotenvy::dotenv().ok();
+
+    // Load layered configuration.
+    let config = AppConfig::load().context("failed to load configuration")?;
+
+    // Initialise structured logging.
+    init_tracing(&config.log.level, &config.log.format);
+
+    tracing::info!(
+        version = %config.build.version,
+        sha = %config.build.sha,
+        "starting havenpay-api"
+    );
+
+    // Create database connection pool.
+    let db = PgPoolOptions::new()
+        .max_connections(config.database.max_connections)
+        .acquire_timeout(Duration::from_secs(config.database.connect_timeout_secs))
+        .connect(&config.database.url)
+        .await
+        .context("failed to connect to database")?;
+
+    // Run pending migrations.
+    sqlx::migrate!("../migrations")
+        .run(&db)
+        .await
+        .context("failed to run database migrations")?;
+
+    tracing::info!("database connected and migrations applied");
+
+    // Build shared application state.
+    let state = AppState::new(db.clone(), config.clone());
+
+    // Build the router with middleware layers.
+    let app = health::router()
+        .layer(axum_mw::from_fn(logging_middleware))
+        .layer(axum_mw::from_fn(request_id_middleware))
+        .with_state(state);
+
+    // Bind and serve.
+    let bind_addr = format!("{}:{}", config.server.host, config.server.port);
+    let listener = TcpListener::bind(&bind_addr)
+        .await
+        .context(format!("failed to bind to {}", bind_addr))?;
+
+    tracing::info!(address = %bind_addr, "listening");
+
+    // Serve with graceful shutdown on SIGTERM / Ctrl+C.
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .context("server error")?;
+
+    // Cleanup.
+    tracing::info!("shutting down — closing database pool");
+    db.close().await;
+    tracing::info!("shutdown complete");
+
+    Ok(())
+}
+
+/// Initialise the `tracing` subscriber.
+fn init_tracing(level: &str, format: &str) {
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new(level));
+
+    match format {
+        "json" => {
+            fmt()
+                .json()
+                .with_env_filter(filter)
+                .with_target(true)
+                .with_thread_ids(false)
+                .with_file(false)
+                .with_line_number(false)
+                .init();
+        }
+        _ => {
+            fmt()
+                .with_env_filter(filter)
+                .with_target(true)
+                .init();
+        }
+    }
+}
+
+/// Wait for a shutdown signal (Ctrl+C or SIGTERM on Unix).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("failed to install SIGTERM handler")
+            .recv()
+            .await;
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => tracing::info!("received Ctrl+C"),
+        _ = terminate => tracing::info!("received SIGTERM"),
+    }
+}
