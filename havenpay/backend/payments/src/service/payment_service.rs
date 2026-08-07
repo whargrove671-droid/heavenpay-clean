@@ -104,15 +104,14 @@ impl PaymentService {
 
     /// Process settlement of an inbound invoice and post financial entry to ledger.
     pub async fn process_settlement(&self, payment_hash: &str) -> Result<(), PaymentServiceError> {
-        if let Err(e) = self.invoices.mark_settled(payment_hash).await {
-            match e {
-                crate::repository::invoice_repo::PaymentRepositoryError::NotFound => {
-                    // Invoice is already settled or not pending — skip posting ledger credit
-                    return Ok(());
-                }
-                other => return Err(other.into()),
+        let invoice = match self.invoices.mark_settled(payment_hash).await {
+            Ok(inv) => inv,
+            Err(crate::repository::invoice_repo::PaymentRepositoryError::NotFound) => {
+                // Invoice is already settled or not pending — skip posting ledger credit
+                return Ok(());
             }
-        }
+            Err(e) => return Err(e.into()),
+        };
         tracing::info!(payment_hash = %payment_hash, "marked invoice settled");
 
         // If ledger service is configured, post double-entry transaction
@@ -182,6 +181,37 @@ impl PaymentService {
                     .mark_succeeded(payment.id, &res.preimage, res.fee_msat)
                     .await?;
                 tracing::info!(user_id = %user_id, payment_id = %payment.id.0, "outbound payment succeeded");
+
+                // SEC-09: Post ledger entry reducing user liability on successful outbound payment
+                if let Some(ledger) = &self.ledger {
+                    if let Ok(accounts) = ledger.list_accounts().await {
+                        let liab_acc = accounts.iter().find(|a| a.code == "2000");
+                        let liq_acc = accounts.iter().find(|a| a.code == "1000");
+                        let fee_acc = accounts.iter().find(|a| a.code == "4000");
+
+                        if let (Some(liab), Some(liq)) = (liab_acc, liq_acc) {
+                            let send_sats = (amount_msat / 1000) as i64;
+                            let fee_sats = (res.fee_msat / 1000) as i64;
+                            let total_debit = send_sats + fee_sats;
+
+                            let mut lines = vec![
+                                (liab.id, EntryDirection::Debit, Money::new(total_debit)),
+                                (liq.id, EntryDirection::Credit, Money::new(send_sats)),
+                            ];
+                            if fee_sats > 0 {
+                                if let Some(fee) = fee_acc {
+                                    lines.push((fee.id, EntryDirection::Credit, Money::new(fee_sats)));
+                                }
+                            }
+
+                            let ledger_idem = Uuid::new_v5(&idempotency_key, b"outbound_payment");
+                            if let Err(e) = ledger.post_transaction(ledger_idem, format!("Outbound payment {}", payment.id.0), lines).await {
+                                tracing::error!(error = %e, payment_id = %payment.id.0, "failed to post outbound payment ledger entry");
+                            }
+                        }
+                    }
+                }
+
                 let mut updated = payment;
                 updated.status = crate::domain::payment::PaymentStatus::Succeeded;
                 updated.preimage = Some(res.preimage);
