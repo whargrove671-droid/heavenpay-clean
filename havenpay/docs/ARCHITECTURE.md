@@ -47,7 +47,7 @@
 | Component | Responsibility | Data Ownership |
 |-----------|---------------|----------------|
 | **API** | Routing, validation, middleware, orchestration | Request/response lifecycle |
-| **Auth** | Identity, sessions, devices, RBAC | Users, devices, sessions |
+| **Identity** | User lifecycle, passkey registration/auth, sessions, RBAC | Users, devices, sessions, webauthn_credentials |
 | **Ledger** | Double-entry accounting, reconciliation | Journal entries, accounts |
 | **Payments** | Lightning invoices, settlement lifecycle | Payment records |
 | **Treasury** | Fee calculation, treasury accounting | Fee entries, treasury accounts |
@@ -55,10 +55,13 @@
 
 ## Security Model
 
-- Passkey-first WebAuthn identity
+- Passkey-first WebAuthn identity (implemented — see [IDENTITY.md](IDENTITY.md))
+- Pseudonymous accounts — no email or phone collected
 - Server-side sessions with expiration and revocation
+- Bearer tokens hashed at rest (SHA-256); raw token never stored
+- WebAuthn sign-count validation to detect cloned authenticators
 - RBAC with least-privilege roles
-- Rate limiting on authentication endpoints
+- Rate limiting on authentication endpoints *(planned)*
 - Append-only audit logging
 - No secrets or PII in logs
 

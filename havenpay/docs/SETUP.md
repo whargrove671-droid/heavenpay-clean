@@ -79,7 +79,23 @@ cd backend
 cargo fmt --all -- --check    # Formatting
 cargo clippy -- -D warnings   # Linting
 cargo audit                   # Security advisory check
+cargo deny check              # Licence + advisory check
 ```
+
+## Maintaining the SQLx Offline Query Cache
+
+The CI pipeline compiles with `SQLX_OFFLINE=true`, which requires the `.sqlx/`
+query cache to be up to date. After adding or changing any `sqlx::query!()` or
+`sqlx::query_as!()` calls, regenerate the cache:
+
+```bash
+cd backend
+# Requires a running database (see Step 3 above)
+cargo install sqlx-cli --no-default-features --features postgres  # one-time install
+cargo sqlx prepare --workspace
+```
+
+Commit the resulting `.sqlx/*.json` files to version control.
 
 ## Stopping Services
 
