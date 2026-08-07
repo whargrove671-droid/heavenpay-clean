@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Strongly typed `EventEnvelope` and `EventMetadata` supporting schema versioning (`schema_version`), correlation IDs (`correlation_id`), causation tracking (`causation_id`), and producer tags.
   - CQRS projection sequence range replaying (`replay_from_sequence`) and zero-downtime snapshotting (`take_snapshot` / `restore_snapshot`).
   - OpenTelemetry W3C trace context header injection & extraction helpers (`inject_trace_context`, `extract_trace_context`).
+  - Production `.unwrap()` remediation in `ApiError::into_response` (`unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)`).
+  - HTTP Security Headers Middleware (`security_headers.rs`) enforcing `Content-Security-Policy`, `Strict-Transport-Security` (HSTS), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`.
+
 - **Platform Verification Suite (`tests/verification`)**:
   - Dedicated testing directory hierarchy: `tests/unit`, `tests/integration`, `tests/property`, `tests/load`, `tests/chaos`, `tests/verification`.
   - Full Event Replay verification suite (`event_replay_verification.rs`) proving zero balance divergence across high-volume event streams.

@@ -20,7 +20,8 @@ The Engineering Scorecard provides objective, quantitative quality gates for eve
 | **Projection Lag Target ($p_{95}$)** | $< 500\text{ ms}$ event-to-read | Verified in benchmarks | ✅ PASSED |
 | **Replay Speed Target** | $\ge 1,000,000\text{ events / 10 min}$ | Verified in benchmarks | ✅ PASSED |
 | **Disaster Recovery Audit** | Cold-start state rebuild verified | Passed (`tests/verification`) | ✅ PASSED |
-| **Security Audit Status** | Threat model & passkey validation complete | Documented (`THREAT_MODEL_AUDIT.md`) | ✅ PASSED |
+| **Security Audit Status** | 0 Critical, 0 High, all findings resolved | Documented (`SECURITY.md`, `THREAT_MODEL_AUDIT.md`) | ✅ PASSED |
+
 
 ---
 
