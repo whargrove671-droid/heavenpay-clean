@@ -170,6 +170,23 @@ impl IdentityService {
         client_ip: Option<String>,
         user_agent: Option<String>,
     ) -> Result<FinishRegistrationResult, IdentityError> {
+        // SEC-02: Reject re-registration on active accounts or existing credentials
+        let user = self.users.find_by_id(user_id).await?;
+        if user.status != crate::domain::user::UserStatus::Pending {
+            return Err(IdentityError::User(crate::repository::user_repo::UserRepositoryError::Conflict(
+                "user is already active; re-registration is disallowed".to_string(),
+            )));
+        }
+
+        if let Some(creds) = &self.credentials {
+            let existing = creds.find_by_user_id(user_id).await.unwrap_or_default();
+            if !existing.is_empty() {
+                return Err(IdentityError::User(crate::repository::user_repo::UserRepositoryError::Conflict(
+                    "credentials already registered for this user".to_string(),
+                )));
+            }
+        }
+
         // Verify the attestation and get the stored passkey.
         let passkey_json = self.webauthn.finish_registration(state_json, response_json)?;
 
