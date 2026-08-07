@@ -18,7 +18,7 @@
 
 use axum::{
     body::Body,
-    extract::State,
+    extract::Extension,
     http::{Request, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -46,10 +46,11 @@ pub struct CurrentUser {
 /// - The session is expired or revoked.
 /// - The user account is not active.
 pub async fn auth_middleware(
-    State(state): State<AppState>,
+    Extension(state): Extension<AppState>,
     mut request: Request<Body>,
     next: Next,
 ) -> Response {
+
     let token = match extract_bearer_token(&request) {
         Some(t) => t,
         None => return unauthorized("missing or invalid Authorization header"),

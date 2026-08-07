@@ -75,8 +75,8 @@ pub async fn rate_limit_middleware(
         .to_string();
 
     let rate_limiter = RateLimiter::new(
-        state.config.rate_limit.max_attempts,
-        state.config.rate_limit.window_secs,
+        state.config().rate_limit.max_attempts,
+        state.config().rate_limit.window_secs,
     );
 
     match rate_limiter.check_and_record(&client_ip) {
@@ -96,7 +96,7 @@ pub async fn rate_limit_middleware(
                 StatusCode::TOO_MANY_REQUESTS,
                 Json(Body {
                     error: ErrorBody {
-                        code: ErrorCode::TooManyRequests,
+                        code: ErrorCode::RateLimited,
                         message: format!(
                             "Too many requests. Rate limit exceeded. Try again in {retry_after} seconds."
                         ),

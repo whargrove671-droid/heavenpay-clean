@@ -5,12 +5,6 @@ use utoipa_swagger_ui::SwaggerUi;
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(
-        crate::routes::health::health_check,
-        crate::routes::health::ready_check,
-        crate::routes::health::live_check,
-        crate::routes::health::version_info,
-    ),
     tags(
         (name = "Health", description = "System health, readiness, liveness, and version endpoints"),
         (name = "Identity", description = "User registration, WebAuthn passkeys, sessions, and device management"),

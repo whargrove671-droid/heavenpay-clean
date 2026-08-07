@@ -65,7 +65,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/users/me/devices", get(list_my_devices))
         .route("/v1/users/me/devices/:id", delete(revoke_my_device))
         .route("/v1/sessions", get(list_sessions))
-        .layer(axum::middleware::from_fn(auth_middleware));
+        .route_layer(axum::middleware::from_fn(auth_middleware));
 
     public_routes.merge(protected_routes)
 }
