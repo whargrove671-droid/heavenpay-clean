@@ -181,7 +181,6 @@ async fn register_begin(
 /// `POST /v1/auth/register/finish`
 async fn register_finish(
     State(state): State<AppState>,
-    axum::extract::ConnectInfo(addr): axum::extract::ConnectInfo<std::net::SocketAddr>,
     headers: axum::http::HeaderMap,
     Json(body): Json<RegisterFinishRequest>,
 ) -> Result<(StatusCode, Json<RegisterFinishResponse>), ApiError> {
@@ -190,7 +189,11 @@ async fn register_finish(
     let response_json = serde_json::to_string(&body.response)
         .map_err(|e| ApiError::invalid_request(format!("invalid response: {e}")))?;
 
-    let ip = Some(addr.ip().to_string());
+    let ip = headers
+        .get("x-forwarded-for")
+        .or_else(|| headers.get("x-real-ip"))
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
     let ua = headers
         .get(axum::http::header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
@@ -247,19 +250,21 @@ async fn authenticate_begin(
 
 /// `POST /v1/auth/authenticate/finish`
 async fn authenticate_finish(
-    State(state): State<AppState>,
-    axum::extract::ConnectInfo(addr): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    State(_state): State<AppState>,
     headers: axum::http::HeaderMap,
     Json(body): Json<AuthenticateFinishRequest>,
 ) -> Result<Json<AuthenticateFinishResponse>, ApiError> {
-    let user_id = parse_uuid_user_id(&body.user_id)?;
-    let device_id = parse_uuid_device_id(&body.device_id)?;
-    let response_json = serde_json::to_string(&body.response)
+    let _user_id = parse_uuid_user_id(&body.user_id)?;
+    let _device_id = parse_uuid_device_id(&body.device_id)?;
+    let _response_json = serde_json::to_string(&body.response)
         .map_err(|e| ApiError::invalid_request(format!("invalid response: {e}")))?;
+    let _ua = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
 
     // TODO: load the specific passkey from the DB using the credential_id in the response.
     // This is a stub that will fail until the WebAuthnCredentialRepository is implemented.
-    let _ = (user_id, device_id, response_json, body.state);
     Err(ApiError::client(
         havenpay_common::ErrorCode::InvalidRequest,
         "authenticate/finish: passkey credential repository not yet implemented".to_string(),
