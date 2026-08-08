@@ -129,6 +129,44 @@ impl LedgerService {
         Ok(entry)
     }
 
+    /// Post an idempotent double-entry transaction with an atomic account balance check.
+    pub async fn post_transaction_with_balance_check(
+        &self,
+        idempotency_key: Uuid,
+        description: String,
+        lines: Vec<(AccountId, EntryDirection, Money)>,
+        checked_account_id: AccountId,
+        min_required_balance: i64,
+    ) -> Result<JournalEntry, LedgerError> {
+        if let Some(existing) = self
+            .entries
+            .find_by_idempotency_key(idempotency_key)
+            .await?
+        {
+            tracing::info!(idempotency_key = %idempotency_key, "returning idempotent journal entry");
+            return Ok(existing);
+        }
+
+        for (account_id, _, _) in &lines {
+            self.accounts.find_by_id(*account_id).await.map_err(|e| match e {
+                LedgerRepositoryError::NotFound => {
+                    LedgerError::AccountNotFound(account_id.to_string())
+                }
+                other => LedgerError::Repository(other),
+            })?;
+        }
+
+        let entry = JournalEntry::create(idempotency_key, description, lines)
+            .map_err(LedgerError::InvalidEntry)?;
+
+        self.entries
+            .post_entry_with_balance_check(&entry, checked_account_id, min_required_balance)
+            .await?;
+        tracing::info!(entry_id = %entry.id, idempotency_key = %idempotency_key, "posted journal entry with balance check");
+
+        Ok(entry)
+    }
+
     /// Get the projected real-time balance of an account.
     pub async fn get_account_balance(&self, account_id: AccountId) -> Result<Money, LedgerError> {
         Ok(self.entries.get_account_balance(account_id).await?)
