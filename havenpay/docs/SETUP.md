@@ -39,6 +39,7 @@ cp .env.example .env
 > - Redis: `redis://localhost:6379`
 > - WebAuthn Relying Party ID: `localhost`
 > - Ecash Mint Fee: `1%`
+> - Lightning Provider: `alby_hub` (Recommended Tier 1 Gateway for Zero-Capital Node Management; use `mock` for local dev/testing)
 
 ---
 
