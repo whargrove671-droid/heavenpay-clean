@@ -1,5 +1,5 @@
 [workspace]
-members = ["api", "common", "identity", "ledger", "payments", "treasury"]
+members = ["api", "common", "ecash", "identity", "ledger", "payments", "treasury"]
 resolver = "2"
 
 [workspace.package]
@@ -63,12 +63,14 @@ rand = "0.8"
 base64 = "0.22"
 sha2 = "0.10"
 hex = "0.4"
+k256 = { version = "0.13", features = ["arithmetic", "hash2curve", "serde"] }
 
 # Testing / Property tests
 proptest = "1.5"
 
 # Internal crates
 havenpay-common = { path = "common" }
+havenpay-ecash = { path = "ecash" }
 havenpay-identity = { path = "identity" }
 havenpay-ledger = { path = "ledger" }
 havenpay-payments = { path = "payments" }
