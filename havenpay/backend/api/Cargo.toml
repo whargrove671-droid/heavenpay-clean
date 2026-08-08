@@ -12,10 +12,12 @@ path = "src/main.rs"
 
 [dependencies]
 havenpay-common = { workspace = true }
+havenpay-ecash = { workspace = true }
 havenpay-identity = { workspace = true }
 havenpay-ledger = { workspace = true }
 havenpay-payments = { workspace = true }
 havenpay-treasury = { workspace = true }
+k256 = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
