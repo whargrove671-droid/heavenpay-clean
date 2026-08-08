@@ -1,7 +1,7 @@
 //! Role-based access control (RBAC) middleware / extractor.
 
+use async_trait::async_trait;
 use axum::{
-    async_trait,
     extract::FromRequestParts,
     http::{request::Parts, StatusCode},
     response::{IntoResponse, Response},

@@ -24,6 +24,7 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
 use havenpay_common::idempotency::{IdempotencyRecord, IdempotencyRepository};
+use crate::app_state::AppState;
 
 /// Shared state required by the idempotency middleware.
 #[derive(Clone)]
