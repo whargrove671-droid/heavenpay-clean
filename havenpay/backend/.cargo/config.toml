@@ -1,0 +1,19 @@
+# =============================================================================
+# HavenPay — Cargo workspace configuration
+# =============================================================================
+# This file fixes MSVC linker resolution on this machine.
+#
+# Root cause: VS 2026 Community (v18) is installed without the full Desktop C++
+# workload — it has link.exe and the CRT libs only in lib\onecore\x64 (the UWP
+# subset) but is missing lib\x64 and the compiler headers (include\).
+#
+# Fix: Explicitly route x86_64-pc-windows-msvc builds to the VS 2019 Build Tools
+# linker, which has a complete, working MSVC 14.29 toolchain at:
+#   C:\Program Files (x86)\Microsoft Visual Studio\2019\BuildTools
+#
+# The LIB and INCLUDE user-level environment variables are also set to the
+# VS 2019 paths (see PowerShell setup notes below).
+# =============================================================================
+
+[target.x86_64-pc-windows-msvc]
+linker = 'C:\Program Files (x86)\Microsoft Visual Studio\2019\BuildTools\VC\Tools\MSVC\14.29.30133\bin\HostX64\x64\link.exe'
