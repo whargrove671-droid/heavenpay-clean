@@ -48,11 +48,36 @@ impl PgQuoteRepository {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct MintQuoteRow {
+    id: Uuid,
+    amount_sats: i64,
+    fee_sats: i64,
+    net_sats: i64,
+    payment_hash: String,
+    bolt11: String,
+    state: String,
+    created_at: chrono::DateTime<chrono::Utc>,
+    expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(sqlx::FromRow)]
+struct MeltQuoteRow {
+    id: Uuid,
+    amount_sats: i64,
+    fee_reserve_sats: i64,
+    bolt11: String,
+    state: String,
+    payment_preimage: Option<String>,
+    created_at: chrono::DateTime<chrono::Utc>,
+    expires_at: chrono::DateTime<chrono::Utc>,
+}
+
 #[async_trait]
 impl MintQuoteRepository for PgQuoteRepository {
     async fn save(&self, quote: &MintQuote) -> Result<(), QuoteRepositoryError> {
         let state_str = quote.state.to_string();
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO ecash_mint_quotes
                 (id, amount_sats, fee_sats, net_sats, payment_hash, bolt11, state, created_at, expires_at)
@@ -60,16 +85,16 @@ impl MintQuoteRepository for PgQuoteRepository {
             ON CONFLICT (id) DO UPDATE SET
                 state = EXCLUDED.state
             "#,
-            quote.id,
-            quote.amount_sats as i64,
-            quote.fee_sats as i64,
-            quote.net_sats as i64,
-            quote.payment_hash,
-            quote.bolt11,
-            state_str,
-            quote.created_at,
-            quote.expires_at,
         )
+        .bind(quote.id)
+        .bind(quote.amount_sats as i64)
+        .bind(quote.fee_sats as i64)
+        .bind(quote.net_sats as i64)
+        .bind(&quote.payment_hash)
+        .bind(&quote.bolt11)
+        .bind(state_str)
+        .bind(quote.created_at)
+        .bind(quote.expires_at)
         .execute(&self.pool)
         .await?;
 
@@ -77,13 +102,13 @@ impl MintQuoteRepository for PgQuoteRepository {
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<MintQuote>, QuoteRepositoryError> {
-        let rec = sqlx::query!(
+        let rec = sqlx::query_as::<_, MintQuoteRow>(
             r#"
             SELECT id, amount_sats, fee_sats, net_sats, payment_hash, bolt11, state, created_at, expires_at
             FROM ecash_mint_quotes WHERE id = $1
             "#,
-            id
         )
+        .bind(id)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -101,13 +126,13 @@ impl MintQuoteRepository for PgQuoteRepository {
     }
 
     async fn find_by_payment_hash(&self, payment_hash: &str) -> Result<Option<MintQuote>, QuoteRepositoryError> {
-        let rec = sqlx::query!(
+        let rec = sqlx::query_as::<_, MintQuoteRow>(
             r#"
             SELECT id, amount_sats, fee_sats, net_sats, payment_hash, bolt11, state, created_at, expires_at
             FROM ecash_mint_quotes WHERE payment_hash = $1
             "#,
-            payment_hash
         )
+        .bind(payment_hash)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -126,11 +151,11 @@ impl MintQuoteRepository for PgQuoteRepository {
 
     async fn update_state(&self, id: Uuid, state: MintQuoteState) -> Result<(), QuoteRepositoryError> {
         let state_str = state.to_string();
-        sqlx::query!(
+        sqlx::query(
             r#"UPDATE ecash_mint_quotes SET state = $2 WHERE id = $1"#,
-            id,
-            state_str
         )
+        .bind(id)
+        .bind(state_str)
         .execute(&self.pool)
         .await?;
 
@@ -142,7 +167,7 @@ impl MintQuoteRepository for PgQuoteRepository {
 impl MeltQuoteRepository for PgQuoteRepository {
     async fn save(&self, quote: &MeltQuote) -> Result<(), QuoteRepositoryError> {
         let state_str = quote.state.to_string();
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO ecash_melt_quotes
                 (id, amount_sats, fee_reserve_sats, bolt11, state, payment_preimage, created_at, expires_at)
@@ -151,15 +176,15 @@ impl MeltQuoteRepository for PgQuoteRepository {
                 state = EXCLUDED.state,
                 payment_preimage = EXCLUDED.payment_preimage
             "#,
-            quote.id,
-            quote.amount_sats as i64,
-            quote.fee_reserve_sats as i64,
-            quote.bolt11,
-            state_str,
-            quote.payment_preimage,
-            quote.created_at,
-            quote.expires_at,
         )
+        .bind(quote.id)
+        .bind(quote.amount_sats as i64)
+        .bind(quote.fee_reserve_sats as i64)
+        .bind(&quote.bolt11)
+        .bind(state_str)
+        .bind(&quote.payment_preimage)
+        .bind(quote.created_at)
+        .bind(quote.expires_at)
         .execute(&self.pool)
         .await?;
 
@@ -167,13 +192,13 @@ impl MeltQuoteRepository for PgQuoteRepository {
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<MeltQuote>, QuoteRepositoryError> {
-        let rec = sqlx::query!(
+        let rec = sqlx::query_as::<_, MeltQuoteRow>(
             r#"
             SELECT id, amount_sats, fee_reserve_sats, bolt11, state, payment_preimage, created_at, expires_at
             FROM ecash_melt_quotes WHERE id = $1
             "#,
-            id
         )
+        .bind(id)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -196,18 +221,19 @@ impl MeltQuoteRepository for PgQuoteRepository {
         preimage: Option<String>,
     ) -> Result<(), QuoteRepositoryError> {
         let state_str = state.to_string();
-        sqlx::query!(
+        sqlx::query(
             r#"UPDATE ecash_melt_quotes SET state = $2, payment_preimage = $3 WHERE id = $1"#,
-            id,
-            state_str,
-            preimage
         )
+        .bind(id)
+        .bind(state_str)
+        .bind(preimage)
         .execute(&self.pool)
         .await?;
 
         Ok(())
     }
 }
+
 
 /// In-memory mock quote repository for testing.
 pub struct MockQuoteRepository {

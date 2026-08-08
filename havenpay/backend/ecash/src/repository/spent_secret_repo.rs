@@ -48,16 +48,16 @@ impl SpentSecretRepository for PgSpentSecretRepository {
         let mut tx = self.pool.begin().await?;
 
         for (secret, keyset_id, amount) in secrets {
-            let res = sqlx::query!(
+            let res = sqlx::query(
                 r#"
                 INSERT INTO ecash_spent_secrets (secret, keyset_id, amount)
                 VALUES ($1, $2, $3)
                 ON CONFLICT (secret) DO NOTHING
                 "#,
-                secret,
-                keyset_id,
-                *amount as i64,
             )
+            .bind(secret)
+            .bind(keyset_id)
+            .bind(*amount as i64)
             .execute(&mut *tx)
             .await?;
 
@@ -72,10 +72,16 @@ impl SpentSecretRepository for PgSpentSecretRepository {
     }
 
     async fn is_spent(&self, secret: &str) -> Result<bool, SpentSecretError> {
-        let record = sqlx::query!(
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            #[allow(dead_code)]
+            secret: String,
+        }
+
+        let record = sqlx::query_as::<_, Row>(
             r#"SELECT secret FROM ecash_spent_secrets WHERE secret = $1"#,
-            secret
         )
+        .bind(secret)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -87,13 +93,18 @@ impl SpentSecretRepository for PgSpentSecretRepository {
             return Ok(vec![]);
         }
 
-        let records = sqlx::query!(
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            secret: String,
+        }
+
+        let records = sqlx::query_as::<_, Row>(
             r#"
             SELECT secret FROM ecash_spent_secrets
             WHERE secret = ANY($1)
             "#,
-            secrets
         )
+        .bind(secrets)
         .fetch_all(&self.pool)
         .await?;
 

@@ -5,14 +5,14 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::{
-    crypto::{point_from_hex, point_to_hex, sign_blinded, verify_proof, scalar_from_hex},
+    crypto::{point_from_hex, point_to_hex, sign_blinded, verify_proof},
     domain::{
-        split_into_denominations, BlindSignature, BlindedMessage, MeltQuote, MeltQuoteState,
-        MintKeyset, MintQuote, MintQuoteState, Proof, Keyset, KeysetId,
+        BlindSignature, BlindedMessage, MeltQuote, MeltQuoteState,
+        MintKeyset, MintQuote, MintQuoteState, Proof, Keyset,
     },
     repository::{MeltQuoteRepository, MintQuoteRepository, SpentSecretRepository},
 };
-use havenpay_ledger::{AccountId, EntryDirection, LedgerService, Money};
+use havenpay_ledger::{EntryDirection, LedgerService, Money};
 use havenpay_payments::provider::LightningProvider;
 
 #[derive(Debug, Error)]
@@ -203,7 +203,7 @@ impl MintService {
             let b_prime = point_from_hex(&msg.B_)
                 .map_err(|e| MintServiceError::Crypto(e.to_string()))?;
 
-            let k_scalar = sk.to_scalar();
+            let k_scalar = *sk.to_nonzero_scalar();
             let c_prime = sign_blinded(&b_prime, &k_scalar);
             let c_prime_hex = point_to_hex(&c_prime);
 
@@ -377,7 +377,7 @@ impl MintService {
             let b_prime = point_from_hex(&msg.B_)
                 .map_err(|e| MintServiceError::Crypto(e.to_string()))?;
 
-            let k_scalar = sk.to_scalar();
+            let k_scalar = *sk.to_nonzero_scalar();
             let c_prime = sign_blinded(&b_prime, &k_scalar);
             let c_prime_hex = point_to_hex(&c_prime);
 
@@ -418,7 +418,7 @@ impl MintService {
             let c_point = point_from_hex(&proof.C)
                 .map_err(|e| MintServiceError::Crypto(e.to_string()))?;
 
-            let k_scalar = sk.to_scalar();
+            let k_scalar = *sk.to_nonzero_scalar();
             if !verify_proof(proof.secret.as_bytes(), &c_point, &k_scalar) {
                 return Err(MintServiceError::InvalidSignature(proof.secret.clone()));
             }
