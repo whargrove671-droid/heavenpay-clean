@@ -2,10 +2,13 @@
 
 use opentelemetry::{global, trace::TracerProvider, KeyValue};
 use opentelemetry_sdk::{
-    trace::{Config, Sampler, Tracer},
+    trace::{Sampler, SdkTracerProvider, Tracer},
     Resource,
 };
+use std::sync::OnceLock;
 use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+
+static TRACER_PROVIDER: OnceLock<SdkTracerProvider> = OnceLock::new();
 
 /// Telemetry configuration options.
 #[derive(Debug, Clone)]
@@ -61,17 +64,22 @@ pub fn init_telemetry(config: &TelemetryConfig) {
 
 fn create_tracer(config: &TelemetryConfig) -> Option<Tracer> {
     if config.otel_endpoint.is_some() {
-        let resource = Resource::new(vec![
-            KeyValue::new("service.name", config.service_name.clone()),
-            KeyValue::new("service.version", env!("CARGO_PKG_VERSION")),
-        ]);
+        let resource = Resource::builder_empty()
+            .with_attributes([
+                KeyValue::new("service.name", config.service_name.clone()),
+                KeyValue::new("service.version", env!("CARGO_PKG_VERSION")),
+            ])
+            .build();
 
-        let tracer = opentelemetry_sdk::trace::TracerProvider::builder()
-            .with_config(Config::default().with_resource(resource).with_sampler(Sampler::AlwaysOn))
-            .build()
-            .tracer(config.service_name.clone());
+        let provider = SdkTracerProvider::builder()
+            .with_resource(resource)
+            .with_sampler(Sampler::AlwaysOn)
+            .build();
+        let tracer = provider.tracer(config.service_name.clone());
 
         global::set_text_map_propagator(opentelemetry_sdk::propagation::TraceContextPropagator::new());
+        global::set_tracer_provider(provider.clone());
+        let _ = TRACER_PROVIDER.set(provider);
 
         Some(tracer)
     } else {
@@ -96,6 +104,9 @@ pub fn extract_trace_context(headers: &std::collections::HashMap<String, String>
 
 /// Shut down telemetry provider and flush traces on exit.
 pub fn shutdown_telemetry() {
-    global::shutdown_tracer_provider();
+    if let Some(provider) = TRACER_PROVIDER.get() {
+        if let Err(error) = provider.shutdown() {
+            tracing::warn!(%error, "failed to shut down the OpenTelemetry tracer provider");
+        }
+    }
 }
-

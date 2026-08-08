@@ -9,11 +9,11 @@ use havenpay_ecash::{
 };
 use havenpay_payments::provider::MockLightningProvider;
 use k256::Scalar;
-use rand::thread_rng;
+use k256::elliptic_curve::rand_core::OsRng;
 
 #[tokio::test]
 async fn test_full_mint_and_swap_lifecycle() {
-    let mut rng = thread_rng();
+    let mut rng = OsRng;
 
     // 1. Initialize MintKeyset with seed & denominations
     let seed = b"test_master_seed_00000000000000000000000000000000000000000";
