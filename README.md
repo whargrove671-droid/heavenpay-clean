@@ -57,6 +57,7 @@ havenpay/
 ├── docs/                     # Comprehensive architecture and operational guides
 │   ├── ARCHITECTURE.md       # Canonical architecture overview & component model
 │   ├── SETUP.md              # Environment setup & local developer guide
+│   ├── BOOTSTRAP_LIQUIDITY_GUIDE.md # Zero-capital launch & liquidity guide
 │   ├── SECURITY.md           # Security policy & governance framework
 │   ├── ECASH.md              # Chaumian Ecash Mint (Cashu NUTs & BDHKE spec)
 │   ├── IDENTITY.md           # WebAuthn passkeys, sessions, RBAC & audit trail

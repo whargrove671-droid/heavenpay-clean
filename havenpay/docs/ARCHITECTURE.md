@@ -78,7 +78,7 @@ For detailed architectural rationale and technical decisions, consult our ADR su
 - [ADR 0006: Dedicated Platform Verification Suite & Test Hierarchy](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0006-platform-verification-suite.md)
 - [ADR 0007: Chaumian Ecash Mint Architecture for Layer 2 Privacy](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0007-ecash-mint-architecture.md)
 
-See [VERIFICATION.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/VERIFICATION.md) for details on executing platform consistency verification suites, and [ENGINEERING_SCORECARD.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/ENGINEERING_SCORECARD.md) for release quality gates and performance benchmark targets.
+See [VERIFICATION.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/VERIFICATION.md) for details on executing platform consistency verification suites, [BOOTSTRAP_LIQUIDITY_GUIDE.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/BOOTSTRAP_LIQUIDITY_GUIDE.md) for zero-capital setup strategies, and [ENGINEERING_SCORECARD.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/ENGINEERING_SCORECARD.md) for release quality gates and performance benchmark targets.
 
 
 

@@ -87,6 +87,7 @@ havenpay/
 
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [Local Setup Guide](docs/SETUP.md)
+- [Zero-Capital Bootstrap & Liquidity Guide](docs/BOOTSTRAP_LIQUIDITY_GUIDE.md)
 - [Security Policy & Governance](docs/SECURITY.md)
 - [Chaumian Ecash Mint Specification](docs/ECASH.md)
 - [Passkey & Identity Design](docs/IDENTITY.md)
