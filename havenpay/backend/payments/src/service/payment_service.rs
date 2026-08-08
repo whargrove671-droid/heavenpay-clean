@@ -209,9 +209,11 @@ impl PaymentService {
             let liab_acc = accounts
                 .iter()
                 .find(|a| a.code == user_code)
-                .ok_or_else(|| PaymentServiceError::Conflict(format!(
-                    "no liability account found for user {user_id}; create account {user_code} first",
-                )))?;
+                .ok_or_else(|| {
+                    PaymentServiceError::Conflict(format!(
+                        "no liability account found for user {user_id}; create account {user_code} first",
+                    ))
+                })?;
             let liq_acc = accounts
                 .iter()
                 .find(|a| a.code == "1000")
