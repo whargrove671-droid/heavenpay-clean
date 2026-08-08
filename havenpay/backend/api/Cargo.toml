@@ -18,6 +18,8 @@ havenpay-ledger = { workspace = true }
 havenpay-payments = { workspace = true }
 havenpay-treasury = { workspace = true }
 k256 = { workspace = true }
+webauthn-rs = { workspace = true }
+async-trait = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
