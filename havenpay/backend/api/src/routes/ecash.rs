@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{app_state::AppState, errors::ApiError};
+use havenpay_common::ErrorCode;
 use havenpay_ecash::{
     domain::{BlindSignature, BlindedMessage, Proof},
     MintServiceError,
@@ -197,7 +198,7 @@ async fn mint_tokens(
     let quote_id = req
         .quote
         .parse::<Uuid>()
-        .map_err(|_| ApiError::bad_request("invalid quote uuid format"))?;
+        .map_err(|_| ApiError::invalid_request("invalid quote uuid format"))?;
 
     let service = state.ecash_service()?;
     let signatures = service.mint_tokens(quote_id, req.outputs).await?;
@@ -274,7 +275,7 @@ async fn melt_tokens(
     let quote_id = req
         .quote
         .parse::<Uuid>()
-        .map_err(|_| ApiError::bad_request("invalid quote uuid format"))?;
+        .map_err(|_| ApiError::invalid_request("invalid quote uuid format"))?;
 
     let service = state.ecash_service()?;
     let quote = service.melt_tokens(quote_id, req.inputs).await?;
