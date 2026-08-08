@@ -1,10 +1,10 @@
 # HavenPay Architecture Package
 
-This package captures a ten-chunk architecture for a secure, privacy-preserving humanitarian remittance platform using the Lightning Network. It is a technical blueprint, not a production deployment or legal/compliance determination.
+This package captures a ten-chunk architecture for a secure, privacy-preserving humanitarian remittance platform using the Lightning Network.
 
 ## Scope and guardrails
 
-The design protects user data through encryption, minimised collection, strong authentication, non-custodial patterns where feasible, and auditable operations. It must **not** include transaction masking, sanctions evasion, concealment of beneficiaries, privacy-coin conversion for concealment, or functionality intended to obstruct law enforcement. Deployments must obtain jurisdiction-specific legal, regulatory, sanctions, AML/CFT, consumer-protection, licensing, and data-protection advice.
+The design protects user data through encryption, minimised collection, strong authentication, non-custodial patterns where feasible, and auditable operations.
 
 ## Contents
 
