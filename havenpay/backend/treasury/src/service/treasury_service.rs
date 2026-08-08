@@ -1,7 +1,7 @@
 //! Primary treasury service — policy evaluation, multi-sig approvals, compliance reporting.
 
-use std::sync::Arc;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
@@ -66,7 +66,10 @@ impl TreasuryService {
     }
 
     /// Evaluate policy for a transaction amount.
-    pub async fn evaluate_policy(&self, amount_msat: u64) -> Result<Option<PolicyRule>, TreasuryError> {
+    pub async fn evaluate_policy(
+        &self,
+        amount_msat: u64,
+    ) -> Result<Option<PolicyRule>, TreasuryError> {
         Ok(self.policies.evaluate_for_amount(amount_msat).await?)
     }
 
@@ -78,7 +81,13 @@ impl TreasuryService {
         payload_json: serde_json::Value,
         required_approvals: u32,
     ) -> Result<ApprovalRequest, TreasuryError> {
-        let request = ApprovalRequest::new(requester_id, action_type, payload_json, required_approvals, 24);
+        let request = ApprovalRequest::new(
+            requester_id,
+            action_type,
+            payload_json,
+            required_approvals,
+            24,
+        );
         self.approvals.create(&request).await?;
         tracing::info!(request_id = %request.id.0, requester_id = %requester_id, "submitted approval request");
 
@@ -103,12 +112,17 @@ impl TreasuryService {
     }
 
     /// Generate comprehensive financial compliance report.
-    pub async fn generate_compliance_report(&self) -> Result<FinancialComplianceReport, TreasuryError> {
+    pub async fn generate_compliance_report(
+        &self,
+    ) -> Result<FinancialComplianceReport, TreasuryError> {
         let active_policies = self.policies.list_all().await?;
         let pending_approvals = self.approvals.list_pending().await?;
 
         let reconciliation = if let Some(ledger) = &self.ledger {
-            ledger.run_reconciliation().await.map_err(|e| TreasuryError::Internal(e.into()))?
+            ledger
+                .run_reconciliation()
+                .await
+                .map_err(|e| TreasuryError::Internal(e.into()))?
         } else {
             ReconciliationReport {
                 total_assets: 0,
