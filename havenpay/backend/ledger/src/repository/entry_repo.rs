@@ -26,6 +26,12 @@ pub trait EntryRepository: Send + Sync {
         &self,
         account_id: AccountId,
     ) -> Result<Money, LedgerRepositoryError>;
+    async fn post_entry_with_balance_check(
+        &self,
+        entry: &JournalEntry,
+        checked_account_id: AccountId,
+        min_required_balance: i64,
+    ) -> Result<(), LedgerRepositoryError>;
 }
 
 /// Postgres adapter for `EntryRepository`.
@@ -204,5 +210,99 @@ impl EntryRepository for PgEntryRepository {
         };
 
         Ok(Money::new(balance))
+    }
+
+    async fn post_entry_with_balance_check(
+        &self,
+        entry: &JournalEntry,
+        checked_account_id: AccountId,
+        min_required_balance: i64,
+    ) -> Result<(), LedgerRepositoryError> {
+        let mut tx = self.pool.begin().await?;
+
+        // Lock account row for update to serialize balance checks & updates
+        let account_row = sqlx::query(
+            r#"
+            SELECT type FROM accounts WHERE id = $1 FOR UPDATE
+            "#,
+        )
+        .bind(checked_account_id.0)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(LedgerRepositoryError::NotFound)?;
+
+        let sum_row = sqlx::query(
+            r#"
+            SELECT
+                COALESCE(SUM(CASE WHEN direction = 'debit' THEN amount_minor ELSE 0 END), 0) as total_debit,
+                COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount_minor ELSE 0 END), 0) as total_credit
+            FROM entry_lines
+            WHERE account_id = $1
+            "#,
+        )
+        .bind(checked_account_id.0)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let total_debit: i64 = sum_row.get("total_debit");
+        let total_credit: i64 = sum_row.get("total_credit");
+        let account_type: String = account_row.get("type");
+
+        let current_balance = match account_type.as_str() {
+            "asset" | "expense" => total_debit - total_credit,
+            _ => total_credit - total_debit,
+        };
+
+        if current_balance < min_required_balance {
+            tx.rollback().await?;
+            return Err(LedgerRepositoryError::Conflict(format!(
+                "insufficient balance: available {}, required {}",
+                current_balance, min_required_balance
+            )));
+        }
+
+        // 1. Insert header
+        sqlx::query(
+            r#"
+            INSERT INTO journal_entries (id, idempotency_key, description, created_at)
+            VALUES ($1, $2, $3, $4)
+            "#,
+        )
+        .bind(entry.id.0)
+        .bind(entry.idempotency_key)
+        .bind(&entry.description)
+        .bind(entry.created_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::Database(ref db_err) if db_err.is_unique_violation() => {
+                LedgerRepositoryError::Conflict(format!(
+                    "idempotency key '{}' already processed",
+                    entry.idempotency_key
+                ))
+            }
+            other => LedgerRepositoryError::from(other),
+        })?;
+
+        // 2. Insert lines
+        for line in &entry.lines {
+            sqlx::query(
+                r#"
+                INSERT INTO entry_lines (id, entry_id, account_id, direction, amount_minor, created_at)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                "#,
+            )
+            .bind(line.id)
+            .bind(line.entry_id.0)
+            .bind(line.account_id.0)
+            .bind(line.direction.as_str())
+            .bind(line.amount.amount_minor)
+            .bind(entry.created_at)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        tx.commit().await?;
+        Ok(())
     }
 }

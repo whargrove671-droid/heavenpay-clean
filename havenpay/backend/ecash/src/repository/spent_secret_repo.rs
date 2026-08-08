@@ -25,6 +25,9 @@ pub trait SpentSecretRepository: Send + Sync {
 
     /// Filter a set of secrets, returning list of spent secrets.
     async fn check_spent(&self, secrets: &[String]) -> Result<Vec<String>, SpentSecretError>;
+
+    /// Roll back spent status for a list of secrets if payment fails.
+    async fn unmark_spent(&self, secrets: &[(String, String, u64)]) -> Result<(), SpentSecretError>;
 }
 
 /// PostgreSQL implementation of `SpentSecretRepository`.
@@ -110,6 +113,25 @@ impl SpentSecretRepository for PgSpentSecretRepository {
 
         Ok(records.into_iter().map(|r| r.secret).collect())
     }
+
+    async fn unmark_spent(&self, secrets: &[(String, String, u64)]) -> Result<(), SpentSecretError> {
+        if secrets.is_empty() {
+            return Ok(());
+        }
+
+        let secret_keys: Vec<String> = secrets.iter().map(|(s, _, _)| s.clone()).collect();
+        sqlx::query(
+            r#"
+            DELETE FROM ecash_spent_secrets
+            WHERE secret = ANY($1)
+            "#,
+        )
+        .bind(&secret_keys)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
 }
 
 /// In-memory mock repository for unit testing.
@@ -161,5 +183,13 @@ impl SpentSecretRepository for MockSpentSecretRepository {
             .filter(|s| guard.contains(*s))
             .cloned()
             .collect())
+    }
+
+    async fn unmark_spent(&self, secrets: &[(String, String, u64)]) -> Result<(), SpentSecretError> {
+        let mut guard = self.spent.lock().unwrap_or_else(|e| e.into_inner());
+        for (secret, _, _) in secrets {
+            guard.remove(secret);
+        }
+        Ok(())
     }
 }
