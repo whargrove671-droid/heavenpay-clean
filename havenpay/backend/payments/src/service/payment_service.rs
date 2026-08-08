@@ -226,32 +226,27 @@ impl PaymentService {
                 PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
             })?;
 
-            // Check balance before attempting the debit.
-            let current_balance = ledger
-                .get_account_balance(liab_acc.id)
-                .await
-                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
-            if current_balance.amount_minor < req_sats {
-                return Err(PaymentServiceError::Conflict(format!(
-                    "insufficient balance: available {}, required {}",
-                    current_balance.amount_minor, req_sats
-                )));
-            }
-
-            // Post the debit entry (reserve funds).
+            // Post the debit entry with an atomic balance check (FOR UPDATE row lock in DB transaction)
             let reserve_idem = Uuid::new_v5(&idempotency_key, b"outbound_reserve");
             let lines = vec![
                 (liab_acc.id, EntryDirection::Debit, Money::new(req_sats)),
                 (liq_acc.id, EntryDirection::Credit, Money::new(req_sats)),
             ];
             ledger
-                .post_transaction(
+                .post_transaction_with_balance_check(
                     reserve_idem,
                     format!("Reserve for outbound payment {}", idempotency_key),
                     lines,
+                    liab_acc.id,
+                    req_sats,
                 )
                 .await
-                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
+                .map_err(|e| match e {
+                    havenpay_ledger::LedgerError::Repository(
+                        havenpay_ledger::repository::account_repo::LedgerRepositoryError::Conflict(msg),
+                    ) => PaymentServiceError::Conflict(msg),
+                    other => PaymentServiceError::Internal(other.into()),
+                })?;
 
             Some((liab_acc.id, liq_acc.id))
         } else {
