@@ -20,7 +20,10 @@ pub enum TreasuryRepositoryError {
 pub trait PolicyRepository: Send + Sync {
     async fn create(&self, rule: &PolicyRule) -> Result<(), TreasuryRepositoryError>;
     async fn list_all(&self) -> Result<Vec<PolicyRule>, TreasuryRepositoryError>;
-    async fn evaluate_for_amount(&self, amount_msat: u64) -> Result<Option<PolicyRule>, TreasuryRepositoryError>;
+    async fn evaluate_for_amount(
+        &self,
+        amount_msat: u64,
+    ) -> Result<Option<PolicyRule>, TreasuryRepositoryError>;
 }
 
 pub struct PgPolicyRepository {
@@ -100,7 +103,10 @@ impl PolicyRepository for PgPolicyRepository {
         Ok(rows.into_iter().map(Into::into).collect())
     }
 
-    async fn evaluate_for_amount(&self, amount_msat: u64) -> Result<Option<PolicyRule>, TreasuryRepositoryError> {
+    async fn evaluate_for_amount(
+        &self,
+        amount_msat: u64,
+    ) -> Result<Option<PolicyRule>, TreasuryRepositoryError> {
         let rules = self.list_all().await?;
         Ok(rules.into_iter().find(|r| r.matches(amount_msat)))
     }

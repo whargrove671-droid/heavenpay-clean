@@ -27,10 +27,7 @@ use serde::Serialize;
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
     #[error("{message}")]
-    Client {
-        code: ErrorCode,
-        message: String,
-    },
+    Client { code: ErrorCode, message: String },
 
     #[error("internal error")]
     Internal {

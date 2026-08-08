@@ -83,11 +83,12 @@ export interface FinancialComplianceReport {
   pending_approvals_count: number;
 }
 
-const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL)
-  ? import.meta.env.VITE_API_BASE_URL
-  : (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production'
-      ? (() => { throw new Error('VITE_API_BASE_URL environment variable is required in production'); })()
-      : 'http://localhost:8080');
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
+const API_BASE = configuredApiBase
+  ? configuredApiBase
+  : import.meta.env.PROD
+    ? (() => { throw new Error('VITE_API_BASE_URL environment variable is required in production'); })()
+    : 'http://localhost:8080';
 
 export async function fetchMe(): Promise<UserProfile | null> {
   const res = await fetch(`${API_BASE}/v1/users/me`, { credentials: 'include' });
