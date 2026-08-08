@@ -284,6 +284,8 @@ impl MintService {
         let pay_res = match self.lightning.pay_invoice(&quote.bolt11).await {
             Ok(res) => res,
             Err(e) => {
+                // Roll back spent secrets on payment failure so user retains their ecash tokens
+                self.spent_secrets.unmark_spent(&secrets_to_mark).await.ok();
                 self.melt_quotes
                     .update_state(quote_id, MeltQuoteState::Failed, None)
                     .await
