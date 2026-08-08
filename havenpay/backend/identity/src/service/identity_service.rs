@@ -228,7 +228,7 @@ impl IdentityService {
             let stored_cred = crate::webauthn::StoredCredential {
                 id: Uuid::new_v4(),
                 user_id,
-                credential_id: passkey.cred_id().to_string(),
+                credential_id: hex::encode(passkey.cred_id().as_ref()),
                 passkey_json: passkey_json.clone(),
                 created_at: Utc::now(),
                 last_used_at: None,
@@ -331,7 +331,7 @@ impl IdentityService {
                 .finish_authentication(&resolved_state, response_json, stored_passkey.clone())?;
 
         if let Some(creds) = &self.credentials {
-            let cred_id = stored_passkey.cred_id().to_string();
+            let cred_id = hex::encode(stored_passkey.cred_id().as_ref());
             creds.update_passkey(&cred_id, &updated_passkey_json).await?;
         }
 
