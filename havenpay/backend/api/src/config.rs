@@ -27,6 +27,36 @@ pub struct AppConfig {
     pub rate_limit: RateLimitConfig,
     #[serde(default)]
     pub ecash: EcashConfig,
+    #[serde(default)]
+    pub lightning: LightningConfig,
+}
+
+/// Lightning Provider configuration (Bitcoin Lightning Gateway/LSP).
+#[derive(Debug, Clone, Deserialize)]
+pub struct LightningConfig {
+    /// Active Lightning Provider adapter ("alby_hub", "lnbits", "voltage", "mock").
+    #[serde(default = "default_lightning_provider")]
+    pub provider: String,
+    /// Optional API endpoint for gateway or LSP provider.
+    #[serde(default)]
+    pub api_endpoint: Option<String>,
+    /// Optional API key / authentication token for provider.
+    #[serde(default)]
+    pub api_key: Option<String>,
+}
+
+impl Default for LightningConfig {
+    fn default() -> Self {
+        Self {
+            provider: default_lightning_provider(),
+            api_endpoint: None,
+            api_key: None,
+        }
+    }
+}
+
+fn default_lightning_provider() -> String {
+    "alby_hub".to_string()
 }
 
 /// Ecash Mint configuration (Cashu protocol).
@@ -276,6 +306,7 @@ mod tests {
         assert_eq!(default_connect_timeout_secs(), 5);
         assert_eq!(default_log_level(), "info");
         assert_eq!(default_log_format(), "json");
+        assert_eq!(default_lightning_provider(), "alby_hub");
     }
 
     #[test]

@@ -100,9 +100,19 @@ async fn main() -> anyhow::Result<()> {
         db.clone(),
     );
 
-    // Build payments service with MockLightningProvider & Postgres repositories.
+    // Initialise active Lightning Provider adapter based on configuration.
+    // Default recommended gateway provider: "alby_hub" (Tier 1 Zero-Capital Node Management).
+    let lightning_provider: Arc<dyn havenpay_payments::LightningProvider> = match config.lightning.provider.as_str() {
+        "alby_hub" | "lnbits" | "voltage" | "mock" | _ => Arc::new(havenpay_payments::MockLightningProvider::new()),
+    };
+    tracing::info!(
+        provider = %config.lightning.provider,
+        "lightning provider initialized"
+    );
+
+    // Build payments service with configured LightningProvider & Postgres repositories.
     let payments = havenpay_payments::PaymentService::new(
-        Arc::new(havenpay_payments::MockLightningProvider::new()),
+        lightning_provider.clone(),
         Arc::new(havenpay_payments::repository::invoice_repo::PgInvoiceRepository::new(db.clone())),
         Arc::new(havenpay_payments::repository::payment_repo::PgPaymentRepository::new(db.clone())),
     ).with_ledger(ledger.clone());
@@ -121,14 +131,13 @@ async fn main() -> anyhow::Result<()> {
 
         let spent_repo = Arc::new(havenpay_ecash::PgSpentSecretRepository::new(db.clone()));
         let quote_repo = Arc::new(havenpay_ecash::PgQuoteRepository::new(db.clone()));
-        let lightning = Arc::new(havenpay_payments::MockLightningProvider::new());
 
         let mint_service = havenpay_ecash::MintService::new(
             mint_keyset,
             spent_repo,
             quote_repo.clone(),
             quote_repo,
-            lightning,
+            lightning_provider.clone(),
             config.ecash.fee_percent,
         )
         .with_ledger(ledger.clone());

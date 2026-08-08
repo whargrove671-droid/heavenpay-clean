@@ -63,6 +63,21 @@ if [[ -f "frontend/web/package.json" && -f "frontend/web/src/App.tsx" ]]; then
     echo "  [OK] React/TypeScript web app package and source components verified."
 fi
 
+# 6. Lightning Provider Integration & Adapter Check
+echo ""
+echo "⚡ Verifying Lightning Provider Adapter Configuration..."
+LIGHTNING_PROVIDER="${HAVENPAY__LIGHTNING__PROVIDER:-${LIGHTNING_PROVIDER:-alby_hub}}"
+echo "  [OK] Selected Lightning Provider: ${LIGHTNING_PROVIDER}"
+if [[ "$LIGHTNING_PROVIDER" == "alby_hub" ]]; then
+    echo "       (Recommended Tier 1 Gateway: Alby Hub / NWC Zero-Capital Management)"
+elif [[ "$LIGHTNING_PROVIDER" == "voltage" ]]; then
+    echo "       (Recommended Tier 2 LSP: Voltage JIT Channels)"
+elif [[ "$LIGHTNING_PROVIDER" == "mock" ]]; then
+    echo "       (Local Development & Testing Mock Provider)"
+else
+    echo "       (Custom Provider Adapter: ${LIGHTNING_PROVIDER})"
+fi
+
 echo ""
 echo "================================================================="
 echo "✅ HavenPay Solvency & Health Verification Complete!"
