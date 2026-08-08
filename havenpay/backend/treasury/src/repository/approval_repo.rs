@@ -142,7 +142,9 @@ impl ApprovalRepository for PgApprovalRepository {
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(ref db_err) if db_err.is_unique_violation() => {
-                TreasuryRepositoryError::Conflict("admin already signed this approval request".to_string())
+                TreasuryRepositoryError::Conflict(
+                    "admin already signed this approval request".to_string(),
+                )
             }
             other => TreasuryRepositoryError::Database(other),
         })?;
