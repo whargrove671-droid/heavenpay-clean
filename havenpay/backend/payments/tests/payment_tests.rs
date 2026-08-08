@@ -37,12 +37,12 @@ impl InvoiceRepository for MemoryInvoiceRepo {
     async fn mark_settled(
         &self,
         payment_hash: &str,
-    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    ) -> Result<Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
         let mut list = self.invoices.lock().unwrap();
         if let Some(inv) = list.iter_mut().find(|i| i.payment_hash == payment_hash) {
             inv.status = havenpay_payments::InvoiceStatus::Settled;
             inv.settled_at = Some(chrono::Utc::now());
-            Ok(())
+            Ok(inv.clone())
         } else {
             Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
         }
