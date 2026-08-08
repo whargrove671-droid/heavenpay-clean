@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
-use k256::{PublicKey, SecretKey};
+use k256::SecretKey;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

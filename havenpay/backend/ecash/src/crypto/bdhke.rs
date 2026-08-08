@@ -9,14 +9,11 @@
 
 use k256::{
     elliptic_curve::group::GroupEncoding,
-    elliptic_curve::hash_to_curve::GroupDigest,
-    elliptic_curve::Field,
+    elliptic_curve::PrimeField,
     ProjectivePoint, PublicKey, Scalar, SecretKey,
 };
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use thiserror::Error;
-
-const CASHU_DOMAIN_OR_PREFIX: &[u8] = b"Secp256k1_HashToCurve_Cashu_";
 
 #[derive(Debug, Error)]
 pub enum CryptoError {
@@ -28,19 +25,25 @@ pub enum CryptoError {
     VerificationFailed,
 }
 
-/// Map secret bytes to a point Y on secp256k1 according to Cashu NUT-00.
+/// Map secret bytes to a point Y on secp256k1 according to Cashu NUT-00 (HashToCurve).
 pub fn hash_to_curve(secret: &[u8]) -> Result<ProjectivePoint, CryptoError> {
-    let mut input = Vec::with_capacity(CASHU_DOMAIN_OR_PREFIX.len() + secret.len());
-    input.extend_from_slice(CASHU_DOMAIN_OR_PREFIX);
-    input.extend_from_slice(secret);
+    let domain_prefix = b"Secp256k1_HashToCurve_Cashu_";
+    let mut msg = Vec::with_capacity(domain_prefix.len() + secret.len());
+    msg.extend_from_slice(domain_prefix);
+    msg.extend_from_slice(secret);
 
-    let point = k256::Secp256k1::hash_to_curve::<k256::elliptic_curve::hash_to_curve::ExpandMsgXmd<Sha256>>(
-        &[&input],
-        b"cashu_hash_to_curve",
-    )
-    .map_err(|e| CryptoError::InvalidPoint(e.to_string()))?;
+    let mut hash = Sha256::digest(&msg);
+    loop {
+        let mut compressed = [0u8; 33];
+        compressed[0] = 0x02; // Compressed SEC1 prefix with even y
+        compressed[1..33].copy_from_slice(&hash);
 
-    Ok(point)
+        if let Ok(pubkey) = PublicKey::from_sec1_bytes(&compressed) {
+            return Ok(pubkey.to_projective());
+        }
+
+        hash = Sha256::digest(&hash);
+    }
 }
 
 /// Client: Blind secret message `x` with random scalar `r`.
@@ -61,7 +64,7 @@ pub fn sign_blinded(b_prime: &ProjectivePoint, k: &Scalar) -> ProjectivePoint {
 /// Returns `C = C_ - r * K`.
 pub fn unblind_signature(c_prime: &ProjectivePoint, r: &Scalar, k_pub: &PublicKey) -> ProjectivePoint {
     let r_k = k_pub.to_projective() * r;
-    c_prime - r_k
+    *c_prime - r_k
 }
 
 /// Mint: Verify that unblinded signature `C` matches secret `x` signed by `k`.
@@ -120,7 +123,7 @@ mod tests {
 
         // 2. Mint keys (k, K)
         let mint_sk = SecretKey::random(&mut rng);
-        let mint_k = mint_sk.to_scalar();
+        let mint_k = *mint_sk.to_nonzero_scalar();
         let mint_pub = mint_sk.public_key();
 
         // 3. Client blinds secret with random scalar r
@@ -142,3 +145,4 @@ mod tests {
         assert_eq!(c.to_bytes(), decoded_c.to_bytes());
     }
 }
+
