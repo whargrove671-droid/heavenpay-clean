@@ -14,9 +14,7 @@ use crate::{
         payment_repo::PaymentRepository,
     },
 };
-use havenpay_ledger::{
-    AccountId, EntryDirection, LedgerService, Money,
-};
+use havenpay_ledger::{AccountId, EntryDirection, LedgerService, Money};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PaymentServiceError {
@@ -144,7 +142,14 @@ impl PaymentService {
                 ];
 
                 // This is idempotent — safe to retry.
-                if let Err(e) = ledger.post_transaction(idempotency_key, format!("Settlement for invoice {payment_hash}"), lines).await {
+                if let Err(e) = ledger
+                    .post_transaction(
+                        idempotency_key,
+                        format!("Settlement for invoice {payment_hash}"),
+                        lines,
+                    )
+                    .await
+                {
                     tracing::error!(error = %e, payment_hash = %payment_hash, "failed to post settlement to ledger — invoice stays pending for retry");
                     return Err(PaymentServiceError::Internal(e.into()));
                 }
@@ -218,11 +223,14 @@ impl PaymentService {
                 (liab_acc.id, EntryDirection::Debit, Money::new(req_sats)),
                 (liq_acc.id, EntryDirection::Credit, Money::new(req_sats)),
             ];
-            ledger.post_transaction(
-                reserve_idem,
-                format!("Reserve for outbound payment {}", idempotency_key),
-                lines,
-            ).await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            ledger
+                .post_transaction(
+                    reserve_idem,
+                    format!("Reserve for outbound payment {}", idempotency_key),
+                    lines,
+                )
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
 
             Some((liab_acc.id, liq_acc.id))
         } else {
@@ -232,7 +240,7 @@ impl PaymentService {
         // 3. Create pending payment record.
         let payment_hash = format!("hash_{}", Uuid::new_v4());
         let payment = Payment::new(user_id, payment_hash, amount_msat, idempotency_key);
-        
+
         if let Err(e) = self.payments.create(&payment).await {
             match e {
                 havenpay_payments::repository::invoice_repo::PaymentRepositoryError::Conflict(_) => {
@@ -264,7 +272,14 @@ impl PaymentService {
                                     (liab_id, EntryDirection::Debit, Money::new(fee_sats)),
                                     (fee.id, EntryDirection::Credit, Money::new(fee_sats)),
                                 ];
-                                if let Err(e) = ledger.post_transaction(fee_idem, format!("Routing fee for payment {}", payment.id.0), fee_lines).await {
+                                if let Err(e) = ledger
+                                    .post_transaction(
+                                        fee_idem,
+                                        format!("Routing fee for payment {}", payment.id.0),
+                                        fee_lines,
+                                    )
+                                    .await
+                                {
                                     tracing::error!(error = %e, payment_id = %payment.id.0, "failed to post routing fee ledger entry");
                                 }
                             }
@@ -290,11 +305,14 @@ impl PaymentService {
                         (liq_id, EntryDirection::Debit, Money::new(req_sats)),
                         (liab_id, EntryDirection::Credit, Money::new(req_sats)),
                     ];
-                    if let Err(rev_err) = ledger.post_transaction(
-                        reversal_idem,
-                        format!("Reversal for failed payment {}", payment.id.0),
-                        reversal_lines,
-                    ).await {
+                    if let Err(rev_err) = ledger
+                        .post_transaction(
+                            reversal_idem,
+                            format!("Reversal for failed payment {}", payment.id.0),
+                            reversal_lines,
+                        )
+                        .await
+                    {
                         tracing::error!(
                             error = %rev_err,
                             payment_id = %payment.id.0,
