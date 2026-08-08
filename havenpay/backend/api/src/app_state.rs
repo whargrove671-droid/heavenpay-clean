@@ -26,6 +26,7 @@ pub struct AppStateInner {
     pub ledger: Option<LedgerService>,
     pub payments: Option<PaymentService>,
     pub treasury: Option<TreasuryService>,
+    pub ecash: Option<havenpay_ecash::MintService>,
     pub rate_limiter: Arc<crate::middleware::rate_limit::RateLimiter>,
     pub idempotency: Arc<dyn havenpay_common::idempotency::IdempotencyRepository>,
 }
@@ -39,6 +40,19 @@ impl AppState {
         ledger: Option<LedgerService>,
         payments: Option<PaymentService>,
         treasury: Option<TreasuryService>,
+    ) -> Self {
+        Self::with_ecash(db, config, identity, ledger, payments, treasury, None)
+    }
+
+    /// Create a new `AppState` with optional ecash service.
+    pub fn with_ecash(
+        db: PgPool,
+        config: AppConfig,
+        identity: IdentityService,
+        ledger: Option<LedgerService>,
+        payments: Option<PaymentService>,
+        treasury: Option<TreasuryService>,
+        ecash: Option<havenpay_ecash::MintService>,
     ) -> Self {
         let rate_limiter = Arc::new(crate::middleware::rate_limit::RateLimiter::new(
             config.rate_limit.max_attempts,
@@ -55,6 +69,7 @@ impl AppState {
                 ledger,
                 payments,
                 treasury,
+                ecash,
                 rate_limiter,
                 idempotency,
             }),
@@ -139,5 +154,13 @@ impl AppState {
             .treasury
             .as_ref()
             .ok_or_else(|| crate::errors::ApiError::service_unavailable("treasury service unavailable".to_string()))
+    }
+
+    /// Returns a reference to the ecash mint service.
+    pub fn ecash_service(&self) -> Result<&havenpay_ecash::MintService, crate::errors::ApiError> {
+        self.inner
+            .ecash
+            .as_ref()
+            .ok_or_else(|| crate::errors::ApiError::service_unavailable("ecash mint service unavailable".to_string()))
     }
 }
