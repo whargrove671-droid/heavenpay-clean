@@ -16,7 +16,7 @@
 
 use axum::{
     body::{self, Body},
-    extract::State,
+    extract::Extension,
     http::{header, Method, Request, Response, StatusCode},
     middleware::Next,
 };
@@ -34,7 +34,7 @@ pub struct IdempotencyState {
 
 /// Axum middleware function for idempotent request handling.
 pub async fn idempotency_middleware(
-    State(state): State<AppState>,
+    Extension(_state): Extension<AppState>,
     request: Request<Body>,
     next: Next,
 ) -> Response<Body> {

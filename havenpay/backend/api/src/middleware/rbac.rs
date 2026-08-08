@@ -16,7 +16,6 @@ use havenpay_identity::domain::role::Role;
 /// Extractor to enforce Admin role requirements on handlers.
 pub struct RequireAdmin;
 
-#[async_trait]
 impl<S> FromRequestParts<S> for RequireAdmin
 where
     S: Send + Sync,
