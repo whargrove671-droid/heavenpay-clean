@@ -38,7 +38,7 @@ impl From<MintServiceError> for ApiError {
         match err {
             MintServiceError::QuoteNotFound => ApiError::not_found("ecash quote not found"),
             MintServiceError::DoubleSpend(secret) => {
-                ApiError::client(ErrorCode::StateConflict, format!("token secret already spent: {secret}"))
+                ApiError::client(ErrorCode::Conflict, format!("token secret already spent: {secret}"))
             }
             MintServiceError::InvalidSignature(secret) => {
                 ApiError::invalid_request(format!("invalid token signature for secret: {secret}"))
@@ -48,7 +48,7 @@ impl From<MintServiceError> for ApiError {
             ),
             MintServiceError::InvalidKeyset(msg) => ApiError::invalid_request(msg),
             MintServiceError::Crypto(msg) => ApiError::invalid_request(format!("crypto error: {msg}")),
-            MintServiceError::InvalidQuoteState(msg) => ApiError::client(ErrorCode::StateConflict, msg),
+            MintServiceError::InvalidQuoteState(msg) => ApiError::client(ErrorCode::Conflict, msg),
             MintServiceError::QuoteExpired => ApiError::invalid_request("ecash quote expired"),
             MintServiceError::LightningFailed(msg) => ApiError::internal(anyhow::anyhow!("lightning error: {msg}")),
             MintServiceError::Repository(msg) | MintServiceError::Ledger(msg) => {

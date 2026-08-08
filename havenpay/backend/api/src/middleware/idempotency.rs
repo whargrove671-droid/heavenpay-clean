@@ -34,7 +34,7 @@ pub struct IdempotencyState {
 
 /// Axum middleware function for idempotent request handling.
 pub async fn idempotency_middleware(
-    Extension(_state): Extension<AppState>,
+    Extension(state): Extension<AppState>,
     request: Request<Body>,
     next: Next,
 ) -> Response<Body> {
