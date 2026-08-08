@@ -259,7 +259,7 @@ impl PaymentService {
 
         if let Err(e) = self.payments.create(&payment).await {
             match e {
-                havenpay_payments::repository::invoice_repo::PaymentRepositoryError::Conflict(_) => {
+                PaymentRepositoryError::Conflict(_) => {
                     if let Some(existing) = self.payments.find_by_idempotency_key(idempotency_key).await? {
                         return Ok(existing);
                     }

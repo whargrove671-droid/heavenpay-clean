@@ -454,9 +454,11 @@ impl IdentityService {
 ///
 /// Returns `(raw_token_hex, sha256_hash_hex)`. Only the hash is stored.
 fn generate_token() -> (String, String) {
-    use rand::RngCore;
+    use rand::TryRng;
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng()
+        .try_fill_bytes(&mut bytes)
+        .unwrap_or_else(|error| match error {});
     let raw = hex::encode(bytes);
     let hash = hash_token(&raw);
     (raw, hash)

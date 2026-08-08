@@ -109,11 +109,11 @@ pub fn scalar_from_hex(hex_str: &str) -> Result<Scalar, CryptoError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::thread_rng;
+    use k256::elliptic_curve::rand_core::OsRng;
 
     #[test]
     fn test_bdhke_roundtrip() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
 
         // 1. Secret message
         let secret = b"test_cashu_secret_123456789";

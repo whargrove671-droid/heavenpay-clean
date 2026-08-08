@@ -1,6 +1,6 @@
 //! Recovery code generation, hashing, and verification.
 
-use rand::RngCore;
+use rand::TryRng;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -19,7 +19,9 @@ pub fn generate_recovery_codes() -> GeneratedRecoveryCodes {
     let mut raw_codes = Vec::with_capacity(8);
     for _ in 0..8 {
         let mut bytes = [0u8; 16]; // 128-bit entropy
-        rand::thread_rng().fill_bytes(&mut bytes);
+        rand::rng()
+            .try_fill_bytes(&mut bytes)
+            .unwrap_or_else(|error| match error {});
         let hex_str = hex::encode(bytes).to_uppercase();
         let formatted = format!(
             "{}-{}-{}-{}",
