@@ -100,12 +100,10 @@ impl IdempotencyRepository for PgIdempotencyRepository {
             Some(row) => {
                 let stored_hash: String = row.get("request_hash");
                 if stored_hash != request_hash {
-                    return Err(crate::repository::CommonRepositoryError::Conflict(
-                        format!(
-                            "idempotency key {} was used with a different request payload/endpoint",
-                            key
-                        ),
-                    ));
+                    return Err(crate::repository::CommonRepositoryError::Conflict(format!(
+                        "idempotency key {} was used with a different request payload/endpoint",
+                        key
+                    )));
                 }
                 Ok(Some(IdempotencyRecord {
                     key: row.get("key"),
@@ -139,7 +137,9 @@ impl IdempotencyRepository for PgIdempotencyRepository {
 
                 if insert_result.rows_affected() == 0 {
                     // Lost the race — recursively fetch the winner's row.
-                    return self.try_acquire(key, http_method, request_path, request_hash, user_id).await;
+                    return self
+                        .try_acquire(key, http_method, request_path, request_hash, user_id)
+                        .await;
                 }
 
                 Ok(None)
@@ -204,4 +204,3 @@ mod tests {
         assert!(json.contains("abc123hash"));
     }
 }
-

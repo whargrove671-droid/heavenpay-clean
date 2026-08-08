@@ -1,5 +1,5 @@
-use havenpay_ledger::{AccountId, EntryDirection, JournalEntry, Money};
 use havenpay_ledger::projections::{BalanceProjectionStore, LedgerEvent};
+use havenpay_ledger::{AccountId, EntryDirection, JournalEntry, Money};
 use proptest::prelude::*;
 use uuid::Uuid;
 
@@ -368,4 +368,3 @@ proptest! {
         prop_assert_eq!(proj_x.entry_count, 1);
     }
 }
-

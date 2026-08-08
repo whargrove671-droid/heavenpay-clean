@@ -147,7 +147,10 @@ mod tests {
     #[test]
     fn activate_device() {
         let mut device = Device::new(mock_user_id(), "iPhone 15".to_string());
-        device.activate(Some("00000000-0000-0000-0000-000000000000".to_string()), "packed".to_string());
+        device.activate(
+            Some("00000000-0000-0000-0000-000000000000".to_string()),
+            "packed".to_string(),
+        );
         assert_eq!(device.status, DeviceStatus::Active);
         assert!(device.is_usable());
         assert_eq!(device.attestation_fmt, "packed");

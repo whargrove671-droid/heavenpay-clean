@@ -104,8 +104,8 @@ impl WebAuthnManager {
             )
             .map_err(WebAuthnError::Internal)?;
 
-        let options_json = serde_json::to_string(&ccr)
-            .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
+        let options_json =
+            serde_json::to_string(&ccr).map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
         let state_json = serde_json::to_string(&reg_state)
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
 
@@ -135,8 +135,7 @@ impl WebAuthnManager {
             .finish_passkey_registration(&reg_response, &reg_state)
             .map_err(|e| WebAuthnError::RegistrationFailed(e.to_string()))?;
 
-        serde_json::to_string(&passkey)
-            .map_err(|e| WebAuthnError::Serialisation(e.to_string()))
+        serde_json::to_string(&passkey).map_err(|e| WebAuthnError::Serialisation(e.to_string()))
     }
 
     // -------------------------------------------------------------------------
@@ -156,8 +155,8 @@ impl WebAuthnManager {
             .start_passkey_authentication(&credentials)
             .map_err(WebAuthnError::Internal)?;
 
-        let options_json = serde_json::to_string(&rcr)
-            .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
+        let options_json =
+            serde_json::to_string(&rcr).map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
         let state_json = serde_json::to_string(&auth_state)
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
 

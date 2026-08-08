@@ -18,10 +18,12 @@ pub struct AppConfig {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     #[serde(default)]
+    #[allow(dead_code)]
     pub redis: RedisConfig,
     pub log: LogConfig,
     pub build: BuildConfig,
     pub webauthn: WebAuthnConfig,
+    #[allow(dead_code)]
     pub session: SessionConfig,
     #[serde(default)]
     pub rate_limit: RateLimitConfig,
@@ -32,6 +34,7 @@ pub struct AppConfig {
 pub struct RedisConfig {
     /// Redis connection URL.
     #[serde(default = "default_redis_url")]
+    #[allow(dead_code)]
     pub url: String,
 }
 
@@ -147,9 +150,9 @@ pub struct WebAuthnConfig {
 pub struct SessionConfig {
     /// Session TTL in hours (default: 24).
     #[serde(default = "default_session_ttl_hours")]
+    #[allow(dead_code)]
     pub ttl_hours: i64,
 }
-
 
 fn default_host() -> String {
     "0.0.0.0".to_string()

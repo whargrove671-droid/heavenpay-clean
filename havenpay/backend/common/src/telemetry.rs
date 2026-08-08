@@ -30,16 +30,13 @@ impl Default for TelemetryConfig {
 /// Initialise the application tracing subscriber with JSON/formatting logs
 /// and optional OpenTelemetry tracer layer.
 pub fn init_telemetry(config: &TelemetryConfig) {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(&config.log_level));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&config.log_level));
 
     let registry = tracing_subscriber::registry().with(filter);
 
     if config.log_format == "json" {
-        let fmt_layer = fmt::layer()
-            .json()
-            .with_target(true)
-            .with_thread_ids(false);
+        let fmt_layer = fmt::layer().json().with_target(true).with_thread_ids(false);
 
         if let Some(tracer) = create_tracer(config) {
             let otel_layer = tracing_opentelemetry::layer().with_tracer(tracer);
@@ -66,12 +63,20 @@ fn create_tracer(config: &TelemetryConfig) -> Option<Tracer> {
             KeyValue::new("service.version", env!("CARGO_PKG_VERSION")),
         ]);
 
-        let tracer = opentelemetry_sdk::trace::TracerProvider::builder()
-            .with_config(Config::default().with_resource(resource).with_sampler(Sampler::AlwaysOn))
-            .build()
-            .tracer(config.service_name.clone());
+        let provider = opentelemetry_sdk::trace::TracerProvider::builder()
+            .with_config(
+                Config::default()
+                    .with_resource(resource)
+                    .with_sampler(Sampler::AlwaysOn),
+            )
+            .build();
 
-        global::set_text_map_propagator(opentelemetry_sdk::propagation::TraceContextPropagator::new());
+        global::set_tracer_provider(provider.clone());
+        let tracer = provider.tracer(config.service_name.clone());
+
+        global::set_text_map_propagator(
+            opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+        );
 
         Some(tracer)
     } else {
@@ -88,7 +93,9 @@ pub fn inject_trace_context(headers: &mut std::collections::HashMap<String, Stri
 }
 
 /// Extract OpenTelemetry trace context from a HashMap metadata container.
-pub fn extract_trace_context(headers: &std::collections::HashMap<String, String>) -> opentelemetry::Context {
+pub fn extract_trace_context(
+    headers: &std::collections::HashMap<String, String>,
+) -> opentelemetry::Context {
     use opentelemetry::propagation::TextMapPropagator;
     let propagator = opentelemetry_sdk::propagation::TraceContextPropagator::new();
     propagator.extract(headers)
@@ -98,4 +105,3 @@ pub fn extract_trace_context(headers: &std::collections::HashMap<String, String>
 pub fn shutdown_telemetry() {
     global::shutdown_tracer_provider();
 }
-

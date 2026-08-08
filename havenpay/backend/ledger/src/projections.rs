@@ -51,16 +51,16 @@ impl BalanceProjectionStore {
     /// Apply a single ledger event to update the projection.
     pub fn apply_event(&self, event: &LedgerEvent) {
         let mut map = self.projections.write().unwrap_or_else(|e| e.into_inner());
-        let projection =
-            map.entry(event.account_id)
-                .or_insert_with(|| AccountBalanceProjection {
-                    account_id: event.account_id,
-                    balance: Money::new(0),
-                    total_debit: Money::new(0),
-                    total_credit: Money::new(0),
-                    last_sequence: 0,
-                    entry_count: 0,
-                });
+        let projection = map
+            .entry(event.account_id)
+            .or_insert_with(|| AccountBalanceProjection {
+                account_id: event.account_id,
+                balance: Money::new(0),
+                total_debit: Money::new(0),
+                total_credit: Money::new(0),
+                last_sequence: 0,
+                entry_count: 0,
+            });
 
         match event.direction {
             EntryDirection::Debit => {
@@ -73,9 +73,8 @@ impl BalanceProjectionStore {
             }
         }
 
-        projection.balance = Money::new(
-            projection.total_debit.amount_minor - projection.total_credit.amount_minor,
-        );
+        projection.balance =
+            Money::new(projection.total_debit.amount_minor - projection.total_credit.amount_minor);
         projection.last_sequence = event.sequence;
         projection.entry_count += 1;
     }
@@ -153,7 +152,6 @@ impl BalanceProjectionStore {
         total_debit == total_credit
     }
 }
-
 
 impl Default for BalanceProjectionStore {
     fn default() -> Self {
@@ -309,8 +307,14 @@ mod tests {
         let inc_a = inc_store.get_balance(a).unwrap();
         let rep_a = replay_store.get_balance(a).unwrap();
         assert_eq!(inc_a.balance.amount_minor, rep_a.balance.amount_minor);
-        assert_eq!(inc_a.total_debit.amount_minor, rep_a.total_debit.amount_minor);
-        assert_eq!(inc_a.total_credit.amount_minor, rep_a.total_credit.amount_minor);
+        assert_eq!(
+            inc_a.total_debit.amount_minor,
+            rep_a.total_debit.amount_minor
+        );
+        assert_eq!(
+            inc_a.total_credit.amount_minor,
+            rep_a.total_credit.amount_minor
+        );
 
         let inc_b = inc_store.get_balance(b).unwrap();
         let rep_b = replay_store.get_balance(b).unwrap();

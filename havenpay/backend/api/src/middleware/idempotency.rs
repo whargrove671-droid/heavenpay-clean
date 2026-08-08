@@ -16,24 +16,17 @@
 
 use axum::{
     body::{self, Body},
-    extract::State,
+    extract::Extension,
     http::{header, Method, Request, Response, StatusCode},
     middleware::Next,
 };
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
 
-use havenpay_common::idempotency::{IdempotencyRecord, IdempotencyRepository};
-
-/// Shared state required by the idempotency middleware.
-#[derive(Clone)]
-pub struct IdempotencyState {
-    pub repo: Arc<dyn IdempotencyRepository>,
-}
+use havenpay_common::idempotency::IdempotencyRecord;
 
 /// Axum middleware function for idempotent request handling.
 pub async fn idempotency_middleware(
-    State(state): State<AppState>,
+    Extension(state): Extension<crate::app_state::AppState>,
     request: Request<Body>,
     next: Next,
 ) -> Response<Body> {
@@ -77,7 +70,9 @@ pub async fn idempotency_middleware(
     let body_hash = hex::encode(Sha256::digest(&body_bytes));
     let request_path = parts.uri.path().to_string();
     let method_str = method.as_str().to_string();
-    let request_hash = hex::encode(Sha256::digest(format!("{}:{}:{}", method_str, request_path, body_hash).as_bytes()));
+    let request_hash = hex::encode(Sha256::digest(
+        format!("{}:{}:{}", method_str, request_path, body_hash).as_bytes(),
+    ));
 
     // Try to acquire the idempotency lock.
     match state
@@ -91,10 +86,8 @@ pub async fn idempotency_middleware(
                 idempotency_key = %idem_key,
                 "returning cached idempotent response"
             );
-            let status = StatusCode::from_u16(cached.status_code as u16)
-                .unwrap_or(StatusCode::OK);
-            let body_str = serde_json::to_string(&cached.response_body)
-                .unwrap_or_default();
+            let status = StatusCode::from_u16(cached.status_code as u16).unwrap_or(StatusCode::OK);
+            let body_str = serde_json::to_string(&cached.response_body).unwrap_or_default();
             Response::builder()
                 .status(status)
                 .header(header::CONTENT_TYPE, "application/json")

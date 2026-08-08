@@ -51,7 +51,9 @@ impl TryFrom<AccountRow> for Account {
             "revenue" => AccountType::Revenue,
             "expense" => AccountType::Expense,
             other => {
-                return Err(LedgerRepositoryError::Database(format!("unknown account type: {other}")));
+                return Err(LedgerRepositoryError::Database(format!(
+                    "unknown account type: {other}"
+                )));
             }
         };
 
@@ -85,7 +87,10 @@ impl AccountRepository for PgAccountRepository {
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(ref db_err) if db_err.is_unique_violation() => {
-                LedgerRepositoryError::Conflict(format!("account code '{}' already exists", account.code))
+                LedgerRepositoryError::Conflict(format!(
+                    "account code '{}' already exists",
+                    account.code
+                ))
             }
             other => LedgerRepositoryError::from(other),
         })?;

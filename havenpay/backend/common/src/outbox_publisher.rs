@@ -39,10 +39,7 @@ pub struct OutboxPublisher {
 }
 
 impl OutboxPublisher {
-    pub fn new(
-        outbox_repo: Arc<dyn OutboxRepository>,
-        event_bus: Arc<dyn EventBus>,
-    ) -> Self {
+    pub fn new(outbox_repo: Arc<dyn OutboxRepository>, event_bus: Arc<dyn EventBus>) -> Self {
         Self {
             outbox_repo,
             event_bus,
@@ -314,10 +311,21 @@ mod tests {
         let base = Duration::from_millis(100);
         let max = Duration::from_secs(5);
 
-        assert_eq!(compute_exponential_backoff(0, base, max), Duration::from_millis(100));
-        assert_eq!(compute_exponential_backoff(1, base, max), Duration::from_millis(200));
-        assert_eq!(compute_exponential_backoff(2, base, max), Duration::from_millis(400));
-        assert_eq!(compute_exponential_backoff(10, base, max), Duration::from_millis(5000));
+        assert_eq!(
+            compute_exponential_backoff(0, base, max),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            compute_exponential_backoff(1, base, max),
+            Duration::from_millis(200)
+        );
+        assert_eq!(
+            compute_exponential_backoff(2, base, max),
+            Duration::from_millis(400)
+        );
+        assert_eq!(
+            compute_exponential_backoff(10, base, max),
+            Duration::from_millis(5000)
+        );
     }
 }
-

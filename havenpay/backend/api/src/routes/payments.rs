@@ -18,15 +18,15 @@ use havenpay_payments::{Invoice, Payment};
 
 /// Build the payments router.
 pub fn router() -> Router<AppState> {
-    let protected_routes = Router::new()
+    Router::new()
         .route("/v1/payments/invoices", post(create_invoice))
         .route("/v1/payments/invoices/:hash", get(get_invoice))
         .route("/v1/payments/pay", post(send_payment))
         .route("/v1/payments/history", get(get_payment_history))
-        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware))
-        .route_layer(axum::middleware::from_fn(auth_middleware));
-
-    protected_routes
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::idempotency::idempotency_middleware,
+        ))
+        .route_layer(axum::middleware::from_fn(auth_middleware))
 }
 
 // Request / Response DTOs
@@ -69,7 +69,7 @@ async fn create_invoice(
             expiry,
         )
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok((StatusCode::CREATED, Json(invoice)))
 }
@@ -83,7 +83,7 @@ async fn get_invoice(
         .payments_service()?
         .get_invoice(&hash)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     if invoice.user_id != current_user.user_id.0 {
         return Err(ApiError::client(
@@ -110,11 +110,12 @@ async fn send_payment(
                 .map(|m| m.amount_minor)
                 .unwrap_or(0);
             let req_sats = (body.amount_msat / 1000) as i64;
-            let max_fee_sats = (req_sats * 1) / 100 + 10; // 1% max estimated fee + 10 sat buffer
+            let max_fee_sats = req_sats / 100 + 10; // 1% max estimated fee + 10 sat buffer
             if balance_sats < (req_sats + max_fee_sats) {
                 return Err(ApiError::client(
                     havenpay_common::ErrorCode::InsufficientFunds,
-                    "insufficient liability account balance for payout including estimated fees".to_string(),
+                    "insufficient liability account balance for payout including estimated fees"
+                        .to_string(),
                 ));
             }
         }
@@ -129,7 +130,7 @@ async fn send_payment(
             body.idempotency_key,
         )
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok((StatusCode::CREATED, Json(payment)))
 }
@@ -142,13 +143,13 @@ async fn get_payment_history(
         .payments_service()?
         .list_user_invoices(current_user.user_id.0)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     let payments = state
         .payments_service()?
         .list_user_payments(current_user.user_id.0)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(HistoryResponse { invoices, payments }))
 }

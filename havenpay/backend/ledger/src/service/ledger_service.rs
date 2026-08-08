@@ -1,7 +1,7 @@
 //! Primary ledger service — application boundary for accounting operations.
 
-use std::sync::Arc;
 use sqlx::PgPool;
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
@@ -78,12 +78,15 @@ impl LedgerService {
             Ok(account) => Ok(account),
             Err(_) => {
                 // Fallback to customer liability account ("2000")
-                self.accounts.find_by_code("2000").await.map_err(|e| match e {
-                    LedgerRepositoryError::NotFound => {
-                        LedgerError::AccountNotFound("2000".to_string())
-                    }
-                    other => LedgerError::Repository(other),
-                })
+                self.accounts
+                    .find_by_code("2000")
+                    .await
+                    .map_err(|e| match e {
+                        LedgerRepositoryError::NotFound => {
+                            LedgerError::AccountNotFound("2000".to_string())
+                        }
+                        other => LedgerError::Repository(other),
+                    })
             }
         }
     }
@@ -110,12 +113,15 @@ impl LedgerService {
 
         // 2. Validate all accounts exist
         for (account_id, _, _) in &lines {
-            self.accounts.find_by_id(*account_id).await.map_err(|e| match e {
-                LedgerRepositoryError::NotFound => {
-                    LedgerError::AccountNotFound(account_id.to_string())
-                }
-                other => LedgerError::Repository(other),
-            })?;
+            self.accounts
+                .find_by_id(*account_id)
+                .await
+                .map_err(|e| match e {
+                    LedgerRepositoryError::NotFound => {
+                        LedgerError::AccountNotFound(account_id.to_string())
+                    }
+                    other => LedgerError::Repository(other),
+                })?;
         }
 
         // 3. Create domain JournalEntry (enforces sum(debits) == sum(credits))

@@ -26,7 +26,9 @@ pub fn router() -> Router<AppState> {
 
     let mutating_admin_routes = Router::new()
         .route("/v1/treasury/approvals/:id/approve", post(approve_request))
-        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::idempotency::idempotency_middleware,
+        ));
 
     let protected_admin = admin_routes
         .merge(mutating_admin_routes)
@@ -37,14 +39,12 @@ pub fn router() -> Router<AppState> {
 
 // Handlers
 
-async fn list_policies(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<PolicyRule>>, ApiError> {
+async fn list_policies(State(state): State<AppState>) -> Result<Json<Vec<PolicyRule>>, ApiError> {
     let policies = state
         .treasury_service()?
         .list_policies()
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(policies))
 }
@@ -57,7 +57,7 @@ async fn list_pending_approvals(
         .treasury_service()?
         .list_pending_approvals()
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(approvals))
 }
@@ -76,7 +76,7 @@ async fn approve_request(
         .treasury_service()?
         .approve_request(ApprovalRequestId(id), current_user.user_id.0)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(updated))
 }
@@ -89,7 +89,7 @@ async fn get_financial_report(
         .treasury_service()?
         .generate_compliance_report()
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(report))
 }

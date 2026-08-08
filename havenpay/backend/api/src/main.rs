@@ -82,8 +82,12 @@ async fn main() -> anyhow::Result<()> {
     );
 
     // Build identity service with Postgres repositories.
-    let credentials_repo = Arc::new(havenpay_identity::repository::PgCredentialRepository::new(db.clone()));
-    let challenge_repo = Arc::new(havenpay_identity::repository::PgChallengeRepository::new(db.clone()));
+    let credentials_repo = Arc::new(havenpay_identity::repository::PgCredentialRepository::new(
+        db.clone(),
+    ));
+    let challenge_repo = Arc::new(havenpay_identity::repository::PgChallengeRepository::new(
+        db.clone(),
+    ));
     let identity = IdentityService::new(
         Arc::new(PgUserRepository::new(db.clone())),
         Arc::new(PgDeviceRepository::new(db.clone())),
@@ -105,16 +109,27 @@ async fn main() -> anyhow::Result<()> {
         Arc::new(havenpay_payments::MockLightningProvider::new()),
         Arc::new(havenpay_payments::repository::invoice_repo::PgInvoiceRepository::new(db.clone())),
         Arc::new(havenpay_payments::repository::payment_repo::PgPaymentRepository::new(db.clone())),
-    ).with_ledger(ledger.clone());
+    )
+    .with_ledger(ledger.clone());
 
     // Build treasury service with Postgres repositories.
     let treasury = havenpay_treasury::TreasuryService::new(
         Arc::new(havenpay_treasury::repository::policy_repo::PgPolicyRepository::new(db.clone())),
-        Arc::new(havenpay_treasury::repository::approval_repo::PgApprovalRepository::new(db.clone())),
-    ).with_ledger(ledger.clone());
+        Arc::new(
+            havenpay_treasury::repository::approval_repo::PgApprovalRepository::new(db.clone()),
+        ),
+    )
+    .with_ledger(ledger.clone());
 
     // Build shared application state.
-    let state = AppState::new(db.clone(), config.clone(), identity, Some(ledger), Some(payments), Some(treasury));
+    let state = AppState::new(
+        db.clone(),
+        config.clone(),
+        identity,
+        Some(ledger),
+        Some(payments),
+        Some(treasury),
+    );
 
     // Configure CORS layer bound to RP origin.
     let origin_header = axum::http::HeaderValue::from_str(&config.webauthn.rp_origin)
@@ -150,8 +165,13 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let app = router
-        .layer(axum_mw::from_fn_with_state(state.clone(), middleware::rate_limit::rate_limit_middleware))
-        .layer(axum_mw::from_fn(middleware::security_headers::security_headers_middleware))
+        .layer(axum_mw::from_fn_with_state(
+            state.clone(),
+            middleware::rate_limit::rate_limit_middleware,
+        ))
+        .layer(axum_mw::from_fn(
+            middleware::security_headers::security_headers_middleware,
+        ))
         .layer(axum_mw::from_fn(logging_middleware))
         .layer(axum_mw::from_fn(request_id_middleware))
         .layer(cors)
@@ -170,15 +190,10 @@ async fn main() -> anyhow::Result<()> {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let outbox_repo = Arc::new(havenpay_common::outbox::PgOutboxRepository::new(db.clone()));
     let event_bus: Arc<dyn havenpay_common::event_bus::EventBus> =
-        Arc::new(havenpay_common::event_bus::InMemoryEventBus::new());
-    let outbox_publisher = havenpay_common::outbox_publisher::OutboxPublisher::new(
-        outbox_repo,
-        event_bus,
-    );
-    let outbox_handle = outbox_publisher.start(
-        Duration::from_millis(500),
-        shutdown_rx,
-    );
+        Arc::new(havenpay_common::event_bus::InMemoryEventBus::default());
+    let outbox_publisher =
+        havenpay_common::outbox_publisher::OutboxPublisher::new(outbox_repo, event_bus);
+    let outbox_handle = outbox_publisher.start(Duration::from_millis(500), shutdown_rx);
     tracing::info!("outbox publisher started");
 
     // Serve with graceful shutdown on SIGTERM / Ctrl+C.
@@ -201,8 +216,7 @@ async fn main() -> anyhow::Result<()> {
 
 /// Initialise the `tracing` subscriber.
 fn init_tracing(level: &str, format: &str) {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(level));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(level));
 
     match format {
         "json" => {
@@ -216,10 +230,7 @@ fn init_tracing(level: &str, format: &str) {
                 .init();
         }
         _ => {
-            fmt()
-                .with_env_filter(filter)
-                .with_target(true)
-                .init();
+            fmt().with_env_filter(filter).with_target(true).init();
         }
     }
 }

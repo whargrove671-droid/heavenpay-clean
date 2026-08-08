@@ -34,7 +34,7 @@ impl OutboxStatus {
         }
     }
 
-    pub fn from_str(s: &str) -> Self {
+    pub fn from_db_str(s: &str) -> Self {
         match s {
             "published" => Self::Published,
             "failed" => Self::Failed,
@@ -201,7 +201,7 @@ impl OutboxRepository for PgOutboxRepository {
                 aggregate_id: r.get("aggregate_id"),
                 event_type: r.get("event_type"),
                 payload: r.get("payload"),
-                status: OutboxStatus::from_str(r.get::<String, _>("status").as_str()),
+                status: OutboxStatus::from_db_str(r.get::<String, _>("status").as_str()),
                 retry_count: r.get("retry_count"),
                 max_retries: r.get("max_retries"),
                 version: 1,
@@ -275,11 +275,17 @@ mod tests {
 
     #[test]
     fn outbox_status_roundtrip() {
-        assert_eq!(OutboxStatus::from_str("pending"), OutboxStatus::Pending);
-        assert_eq!(OutboxStatus::from_str("published"), OutboxStatus::Published);
-        assert_eq!(OutboxStatus::from_str("failed"), OutboxStatus::Failed);
-        assert_eq!(OutboxStatus::from_str("dead_letter"), OutboxStatus::DeadLetter);
-        assert_eq!(OutboxStatus::from_str("unknown"), OutboxStatus::Pending);
+        assert_eq!(OutboxStatus::from_db_str("pending"), OutboxStatus::Pending);
+        assert_eq!(
+            OutboxStatus::from_db_str("published"),
+            OutboxStatus::Published
+        );
+        assert_eq!(OutboxStatus::from_db_str("failed"), OutboxStatus::Failed);
+        assert_eq!(
+            OutboxStatus::from_db_str("dead_letter"),
+            OutboxStatus::DeadLetter
+        );
+        assert_eq!(OutboxStatus::from_db_str("unknown"), OutboxStatus::Pending);
     }
 
     #[test]
@@ -294,4 +300,3 @@ mod tests {
         assert!(json.contains("pending"));
     }
 }
-

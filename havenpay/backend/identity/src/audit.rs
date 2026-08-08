@@ -72,11 +72,7 @@ impl AuditRecord {
 #[async_trait]
 pub trait AuditRepository: Send + Sync {
     async fn record(&self, entry: &AuditRecord) -> Result<(), RepositoryError>;
-    async fn list(
-        &self,
-        limit: i64,
-        offset: i64,
-    ) -> Result<Vec<AuditRecord>, RepositoryError>;
+    async fn list(&self, limit: i64, offset: i64) -> Result<Vec<AuditRecord>, RepositoryError>;
 }
 
 /// Postgres implementation of `AuditRepository`.
@@ -116,11 +112,7 @@ impl AuditRepository for PgAuditRepository {
         Ok(())
     }
 
-    async fn list(
-        &self,
-        limit: i64,
-        offset: i64,
-    ) -> Result<Vec<AuditRecord>, RepositoryError> {
+    async fn list(&self, limit: i64, offset: i64) -> Result<Vec<AuditRecord>, RepositoryError> {
         #[derive(sqlx::FromRow)]
         struct Row {
             id: Uuid,

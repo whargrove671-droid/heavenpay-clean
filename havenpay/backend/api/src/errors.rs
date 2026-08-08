@@ -27,10 +27,7 @@ use serde::Serialize;
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
     #[error("{message}")]
-    Client {
-        code: ErrorCode,
-        message: String,
-    },
+    Client { code: ErrorCode, message: String },
 
     #[error("internal error")]
     Internal {
@@ -70,6 +67,7 @@ impl ApiError {
     }
 
     /// Convenience: 404 Not Found.
+    #[allow(dead_code)]
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::client(ErrorCode::NotFound, message)
     }

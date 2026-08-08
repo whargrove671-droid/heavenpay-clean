@@ -32,20 +32,19 @@
 use axum::{
     extract::{Extension, State},
     http::StatusCode,
-    response::IntoResponse,
     routing::{delete, get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
+use webauthn_rs::prelude::Passkey;
 
 use crate::{
     app_state::AppState,
     errors::ApiError,
     middleware::auth::{auth_middleware, CurrentUser},
 };
-use havenpay_identity::domain::session::SessionId;
-use havenpay_identity::domain::user::UserId;
 use havenpay_identity::domain::device::DeviceId;
+use havenpay_identity::domain::user::UserId;
 
 /// Build the identity router.
 pub fn router() -> Router<AppState> {
@@ -56,7 +55,9 @@ pub fn router() -> Router<AppState> {
         // Authentication ceremony
         .route("/v1/auth/authenticate/begin", post(authenticate_begin))
         .route("/v1/auth/authenticate/finish", post(authenticate_finish))
-        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::idempotency::idempotency_middleware,
+        ));
 
     let protected_routes = Router::new()
         // Session management
@@ -233,10 +234,13 @@ async fn authenticate_begin(
     let user_id = parse_uuid_user_id(&body.user_id)?;
 
     let passkeys = if let Some(creds_repo) = state.identity().credentials() {
-        let stored = creds_repo.find_by_user_id(user_id).await.unwrap_or_default();
+        let stored = creds_repo
+            .find_by_user_id(user_id)
+            .await
+            .unwrap_or_default();
         stored
             .into_iter()
-            .filter_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
+            .filter_map(|c| serde_json::from_str::<Passkey>(&c.passkey_json).ok())
             .collect()
     } else {
         vec![]
@@ -281,9 +285,10 @@ async fn authenticate_finish(
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
 
-    let creds_repo = state.identity().credentials().ok_or_else(|| {
-        ApiError::internal(anyhow::anyhow!("credential repository unavailable"))
-    })?;
+    let creds_repo = state
+        .identity()
+        .credentials()
+        .ok_or_else(|| ApiError::internal(anyhow::anyhow!("credential repository unavailable")))?;
 
     let stored_creds = creds_repo
         .find_by_user_id(user_id)
@@ -292,7 +297,7 @@ async fn authenticate_finish(
 
     let stored_passkey = stored_creds
         .into_iter()
-        .find_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
+        .find_map(|c| serde_json::from_str::<Passkey>(&c.passkey_json).ok())
         .ok_or_else(|| ApiError::invalid_request("no passkey credential found for user"))?;
 
     let result = state
@@ -328,7 +333,7 @@ async fn revoke_session(
         .identity()
         .revoke_session(current_user.session_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -342,7 +347,7 @@ async fn get_me(
         .identity()
         .get_user(current_user.user_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(UserProfileResponse {
         id: user.id.to_string(),
@@ -372,7 +377,7 @@ async fn list_my_devices(
         .identity()
         .list_devices(current_user.user_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     let resp = devices
         .into_iter()
@@ -402,7 +407,7 @@ async fn revoke_my_device(
         .identity()
         .revoke_device(current_user.user_id, device_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(StatusCode::NO_CONTENT)
 }

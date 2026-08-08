@@ -28,7 +28,9 @@ pub async fn security_headers_middleware(request: Request<Body>, next: Next) -> 
 
     headers.insert(
         header::HeaderName::from_static("content-security-policy"),
-        header::HeaderValue::from_static("default-src 'self'; frame-ancestors 'none'; object-src 'none'"),
+        header::HeaderValue::from_static(
+            "default-src 'self'; frame-ancestors 'none'; object-src 'none'",
+        ),
     );
 
     if is_https {

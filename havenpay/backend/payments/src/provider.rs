@@ -76,7 +76,7 @@ impl LightningProvider for MockLightningProvider {
         rand::thread_rng().fill_bytes(&mut preimage_bytes);
 
         let mut hasher = Sha256::new();
-        hasher.update(&preimage_bytes);
+        hasher.update(preimage_bytes);
         let payment_hash = hex::encode(hasher.finalize());
 
         let fake_bolt11 = format!("lnbc{}1p{}", amount_msat / 1000, &payment_hash[0..16]);
@@ -97,7 +97,7 @@ impl LightningProvider for MockLightningProvider {
         let preimage = hex::encode(preimage_bytes);
 
         let mut hasher = Sha256::new();
-        hasher.update(&preimage_bytes);
+        hasher.update(preimage_bytes);
         let payment_hash = hex::encode(hasher.finalize());
 
         tracing::info!(bolt11, payment_hash = %payment_hash, "mock payment sent successfully");
@@ -111,7 +111,8 @@ impl LightningProvider for MockLightningProvider {
 
     async fn get_node_info(&self) -> Result<NodeInfo, ProviderError> {
         Ok(NodeInfo {
-            node_id: "020000000000000000000000000000000000000000000000000000000000000000".to_string(),
+            node_id: "020000000000000000000000000000000000000000000000000000000000000000"
+                .to_string(),
             alias: "HavenPay-MockNode".to_string(),
             num_channels: 10,
             block_height: 850000,

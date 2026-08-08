@@ -80,12 +80,7 @@ impl Role {
                 ReadAllUsers,
                 UpdateUserStatus,
             ],
-            Self::Compliance => &[
-                ReadOwnProfile,
-                ReadAllUsers,
-                ReadAuditLogs,
-                ExportReports,
-            ],
+            Self::Compliance => &[ReadOwnProfile, ReadAllUsers, ReadAuditLogs, ExportReports],
             Self::ServiceAccount => &[],
         }
     }

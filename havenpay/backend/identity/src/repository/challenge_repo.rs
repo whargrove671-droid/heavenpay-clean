@@ -29,7 +29,11 @@ pub trait ChallengeRepository: Send + Sync {
 
     async fn consume(&self, id: Uuid, kind: &str) -> Result<String, RepositoryError>;
 
-    async fn consume_latest_by_user(&self, user_id: Uuid, kind: &str) -> Result<String, RepositoryError>;
+    async fn consume_latest_by_user(
+        &self,
+        user_id: Uuid,
+        kind: &str,
+    ) -> Result<String, RepositoryError>;
 }
 
 /// Postgres adapter for `ChallengeRepository`.
@@ -59,7 +63,7 @@ impl ChallengeRepository for PgChallengeRepository {
             r#"
             INSERT INTO webauthn_challenges (id, user_id, kind, challenge, expires_at, created_at)
             VALUES ($1, $2, $3, $4, $5, NOW())
-            "#
+            "#,
         )
         .bind(id)
         .bind(user_id)
@@ -78,7 +82,7 @@ impl ChallengeRepository for PgChallengeRepository {
             DELETE FROM webauthn_challenges
             WHERE id = $1 AND kind = $2 AND expires_at > NOW()
             RETURNING id, user_id, kind, challenge, expires_at, created_at
-            "#
+            "#,
         )
         .bind(id)
         .bind(kind)
@@ -88,7 +92,11 @@ impl ChallengeRepository for PgChallengeRepository {
         rec.map(|r| r.challenge).ok_or(RepositoryError::NotFound)
     }
 
-    async fn consume_latest_by_user(&self, user_id: Uuid, kind: &str) -> Result<String, RepositoryError> {
+    async fn consume_latest_by_user(
+        &self,
+        user_id: Uuid,
+        kind: &str,
+    ) -> Result<String, RepositoryError> {
         let rec = sqlx::query_as::<_, ChallengeRecord>(
             r#"
             DELETE FROM webauthn_challenges
@@ -98,7 +106,7 @@ impl ChallengeRepository for PgChallengeRepository {
                 ORDER BY created_at DESC LIMIT 1
             )
             RETURNING id, user_id, kind, challenge, expires_at, created_at
-            "#
+            "#,
         )
         .bind(user_id)
         .bind(kind)

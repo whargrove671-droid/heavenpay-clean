@@ -50,7 +50,6 @@ pub async fn auth_middleware(
     mut request: Request<Body>,
     next: Next,
 ) -> Response {
-
     let token = match extract_bearer_token(&request) {
         Some(t) => t,
         None => return unauthorized("missing or invalid Authorization header"),
