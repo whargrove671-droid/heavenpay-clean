@@ -121,10 +121,15 @@ impl PaymentService {
 
         // Post ledger entry FIRST (before marking settled).
         if let Some(ledger) = &self.ledger {
-            let accounts = ledger.list_accounts().await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            let accounts = ledger
+                .list_accounts()
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
             let liquidity_acc = accounts.iter().find(|a| a.code == "1000");
             let user_code = format!("2000-{}", invoice.user_id);
-            let liability_acc = accounts.iter().find(|a| a.code == user_code)
+            let liability_acc = accounts
+                .iter()
+                .find(|a| a.code == user_code)
                 .or_else(|| accounts.iter().find(|a| a.code == "2000"));
             let fee_acc = accounts.iter().find(|a| a.code == "4000");
 
@@ -196,14 +201,23 @@ impl PaymentService {
         //    ledger layer rejects the entry.  Concurrent requests are serialized
         //    by the ledger's own idempotent post_transaction.
         let reservation = if let Some(ledger) = &self.ledger {
-            let accounts = ledger.list_accounts().await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            let accounts = ledger
+                .list_accounts()
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
             let user_code = format!("2000-{}", user_id);
-            let liab_acc = accounts.iter().find(|a| a.code == user_code)
-                .ok_or_else(|| PaymentServiceError::Conflict(
-                    format!("no liability account found for user {user_id}; create account {user_code} first"),
-                ))?;
-            let liq_acc = accounts.iter().find(|a| a.code == "1000")
-                .ok_or_else(|| PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found")))?;
+            let liab_acc = accounts
+                .iter()
+                .find(|a| a.code == user_code)
+                .ok_or_else(|| PaymentServiceError::Conflict(format!(
+                    "no liability account found for user {user_id}; create account {user_code} first",
+                )))?;
+            let liq_acc = accounts
+                .iter()
+                .find(|a| a.code == "1000")
+                .ok_or_else(|| {
+                    PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
+                })?;
 
             // Check balance before attempting the debit.
             let current_balance = ledger

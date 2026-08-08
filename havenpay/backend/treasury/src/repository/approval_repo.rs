@@ -15,7 +15,11 @@ pub trait ApprovalRepository: Send + Sync {
     async fn create(&self, request: &ApprovalRequest) -> Result<(), TreasuryRepositoryError>;
     async fn find_by_id(&self, id: ApprovalRequestId) -> Result<ApprovalRequest, TreasuryRepositoryError>;
     async fn list_pending(&self) -> Result<Vec<ApprovalRequest>, TreasuryRepositoryError>;
-    async fn add_signature(&self, request_id: ApprovalRequestId, admin_id: Uuid) -> Result<ApprovalRequest, TreasuryRepositoryError>;
+    async fn add_signature(
+        &self,
+        request_id: ApprovalRequestId,
+        admin_id: Uuid,
+    ) -> Result<ApprovalRequest, TreasuryRepositoryError>;
 }
 
 pub struct PgApprovalRepository {
@@ -126,7 +130,11 @@ impl ApprovalRepository for PgApprovalRepository {
         rows.into_iter().map(|r| r.try_into()).collect()
     }
 
-    async fn add_signature(&self, request_id: ApprovalRequestId, admin_id: Uuid) -> Result<ApprovalRequest, TreasuryRepositoryError> {
+    async fn add_signature(
+        &self,
+        request_id: ApprovalRequestId,
+        admin_id: Uuid,
+    ) -> Result<ApprovalRequest, TreasuryRepositoryError> {
         let mut tx = self.pool.begin().await?;
 
         // Insert signature
