@@ -14,9 +14,7 @@ use crate::{
         payment_repo::PaymentRepository,
     },
 };
-use havenpay_ledger::{
-    AccountId, EntryDirection, LedgerService, Money,
-};
+use havenpay_ledger::{AccountId, EntryDirection, LedgerService, Money};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PaymentServiceError {
@@ -123,10 +121,15 @@ impl PaymentService {
 
         // Post ledger entry FIRST (before marking settled).
         if let Some(ledger) = &self.ledger {
-            let accounts = ledger.list_accounts().await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            let accounts = ledger
+                .list_accounts()
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
             let liquidity_acc = accounts.iter().find(|a| a.code == "1000");
             let user_code = format!("2000-{}", invoice.user_id);
-            let liability_acc = accounts.iter().find(|a| a.code == user_code)
+            let liability_acc = accounts
+                .iter()
+                .find(|a| a.code == user_code)
                 .or_else(|| accounts.iter().find(|a| a.code == "2000"));
             let fee_acc = accounts.iter().find(|a| a.code == "4000");
 
@@ -144,7 +147,14 @@ impl PaymentService {
                 ];
 
                 // This is idempotent — safe to retry.
-                if let Err(e) = ledger.post_transaction(idempotency_key, format!("Settlement for invoice {payment_hash}"), lines).await {
+                if let Err(e) = ledger
+                    .post_transaction(
+                        idempotency_key,
+                        format!("Settlement for invoice {payment_hash}"),
+                        lines,
+                    )
+                    .await
+                {
                     tracing::error!(error = %e, payment_hash = %payment_hash, "failed to post settlement to ledger — invoice stays pending for retry");
                     return Err(PaymentServiceError::Internal(e.into()));
                 }
@@ -191,14 +201,23 @@ impl PaymentService {
         //    ledger layer rejects the entry.  Concurrent requests are serialized
         //    by the ledger's own idempotent post_transaction.
         let reservation = if let Some(ledger) = &self.ledger {
-            let accounts = ledger.list_accounts().await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            let accounts = ledger
+                .list_accounts()
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
             let user_code = format!("2000-{}", user_id);
-            let liab_acc = accounts.iter().find(|a| a.code == user_code)
-                .ok_or_else(|| PaymentServiceError::Conflict(
-                    format!("no liability account found for user {user_id}; create account {user_code} first"),
-                ))?;
-            let liq_acc = accounts.iter().find(|a| a.code == "1000")
-                .ok_or_else(|| PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found")))?;
+            let liab_acc = accounts
+                .iter()
+                .find(|a| a.code == user_code)
+                .ok_or_else(|| PaymentServiceError::Conflict(format!(
+                    "no liability account found for user {user_id}; create account {user_code} first",
+                )))?;
+            let liq_acc = accounts
+                .iter()
+                .find(|a| a.code == "1000")
+                .ok_or_else(|| {
+                    PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
+                })?;
 
             // Check balance before attempting the debit.
             let current_balance = ledger
@@ -218,11 +237,14 @@ impl PaymentService {
                 (liab_acc.id, EntryDirection::Debit, Money::new(req_sats)),
                 (liq_acc.id, EntryDirection::Credit, Money::new(req_sats)),
             ];
-            ledger.post_transaction(
-                reserve_idem,
-                format!("Reserve for outbound payment {}", idempotency_key),
-                lines,
-            ).await.map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            ledger
+                .post_transaction(
+                    reserve_idem,
+                    format!("Reserve for outbound payment {}", idempotency_key),
+                    lines,
+                )
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
 
             Some((liab_acc.id, liq_acc.id))
         } else {
@@ -232,7 +254,7 @@ impl PaymentService {
         // 3. Create pending payment record.
         let payment_hash = format!("hash_{}", Uuid::new_v4());
         let payment = Payment::new(user_id, payment_hash, amount_msat, idempotency_key);
-        
+
         if let Err(e) = self.payments.create(&payment).await {
             match e {
                 havenpay_payments::repository::invoice_repo::PaymentRepositoryError::Conflict(_) => {
@@ -264,7 +286,14 @@ impl PaymentService {
                                     (liab_id, EntryDirection::Debit, Money::new(fee_sats)),
                                     (fee.id, EntryDirection::Credit, Money::new(fee_sats)),
                                 ];
-                                if let Err(e) = ledger.post_transaction(fee_idem, format!("Routing fee for payment {}", payment.id.0), fee_lines).await {
+                                if let Err(e) = ledger
+                                    .post_transaction(
+                                        fee_idem,
+                                        format!("Routing fee for payment {}", payment.id.0),
+                                        fee_lines,
+                                    )
+                                    .await
+                                {
                                     tracing::error!(error = %e, payment_id = %payment.id.0, "failed to post routing fee ledger entry");
                                 }
                             }
@@ -290,11 +319,14 @@ impl PaymentService {
                         (liq_id, EntryDirection::Debit, Money::new(req_sats)),
                         (liab_id, EntryDirection::Credit, Money::new(req_sats)),
                     ];
-                    if let Err(rev_err) = ledger.post_transaction(
-                        reversal_idem,
-                        format!("Reversal for failed payment {}", payment.id.0),
-                        reversal_lines,
-                    ).await {
+                    if let Err(rev_err) = ledger
+                        .post_transaction(
+                            reversal_idem,
+                            format!("Reversal for failed payment {}", payment.id.0),
+                            reversal_lines,
+                        )
+                        .await
+                    {
                         tracing::error!(
                             error = %rev_err,
                             payment_id = %payment.id.0,
