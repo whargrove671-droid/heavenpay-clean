@@ -205,7 +205,7 @@ async fn main() -> anyhow::Result<()> {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let outbox_repo = Arc::new(havenpay_common::outbox::PgOutboxRepository::new(db.clone()));
     let event_bus: Arc<dyn havenpay_common::event_bus::EventBus> =
-        Arc::new(havenpay_common::event_bus::InMemoryEventBus::new());
+        Arc::new(havenpay_common::event_bus::InMemoryEventBus::new(1000));
     let outbox_publisher = havenpay_common::outbox_publisher::OutboxPublisher::new(
         outbox_repo,
         event_bus,

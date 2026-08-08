@@ -37,21 +37,21 @@ impl From<MintServiceError> for ApiError {
         match err {
             MintServiceError::QuoteNotFound => ApiError::not_found("ecash quote not found"),
             MintServiceError::DoubleSpend(secret) => {
-                ApiError::conflict(format!("token secret already spent: {secret}"))
+                ApiError::client(ErrorCode::StateConflict, format!("token secret already spent: {secret}"))
             }
             MintServiceError::InvalidSignature(secret) => {
-                ApiError::bad_request(format!("invalid token signature for secret: {secret}"))
+                ApiError::invalid_request(format!("invalid token signature for secret: {secret}"))
             }
-            MintServiceError::AmountMismatch { expected, provided } => ApiError::bad_request(
+            MintServiceError::AmountMismatch { expected, provided } => ApiError::invalid_request(
                 format!("amount mismatch: expected {expected}, provided {provided}"),
             ),
-            MintServiceError::InvalidKeyset(msg) => ApiError::bad_request(msg),
-            MintServiceError::Crypto(msg) => ApiError::bad_request(format!("crypto error: {msg}")),
-            MintServiceError::InvalidQuoteState(msg) => ApiError::conflict(msg),
-            MintServiceError::QuoteExpired => ApiError::bad_request("ecash quote expired"),
-            MintServiceError::LightningFailed(msg) => ApiError::internal(format!("lightning error: {msg}")),
+            MintServiceError::InvalidKeyset(msg) => ApiError::invalid_request(msg),
+            MintServiceError::Crypto(msg) => ApiError::invalid_request(format!("crypto error: {msg}")),
+            MintServiceError::InvalidQuoteState(msg) => ApiError::client(ErrorCode::StateConflict, msg),
+            MintServiceError::QuoteExpired => ApiError::invalid_request("ecash quote expired"),
+            MintServiceError::LightningFailed(msg) => ApiError::internal(anyhow::anyhow!("lightning error: {msg}")),
             MintServiceError::Repository(msg) | MintServiceError::Ledger(msg) => {
-                ApiError::internal(msg)
+                ApiError::internal(anyhow::anyhow!("{msg}"))
             }
         }
     }
