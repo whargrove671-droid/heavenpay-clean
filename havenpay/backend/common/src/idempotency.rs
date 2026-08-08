@@ -86,7 +86,7 @@ impl IdempotencyRepository for PgIdempotencyRepository {
         // we return the cached record.
         let existing = sqlx::query(
             r#"
-            SELECT key, request_path, request_hash, status_code,
+            SELECT key, request_path, request_hash, user_id, status_code,
                    response_headers, response_body, created_at, expires_at
             FROM idempotency_keys
             WHERE key = $1 AND expires_at > now()
@@ -98,6 +98,16 @@ impl IdempotencyRepository for PgIdempotencyRepository {
 
         match existing {
             Some(row) => {
+                let stored_user_id: Option<Uuid> = row.get("user_id");
+                if stored_user_id != user_id {
+                    return Err(crate::repository::CommonRepositoryError::Conflict(
+                        format!(
+                            "idempotency key {} belongs to a different user",
+                            key
+                        ),
+                    ));
+                }
+
                 let stored_hash: String = row.get("request_hash");
                 if stored_hash != request_hash {
                     return Err(crate::repository::CommonRepositoryError::Conflict(
@@ -112,7 +122,7 @@ impl IdempotencyRepository for PgIdempotencyRepository {
                     http_method: http_method.to_string(),
                     request_path: row.get("request_path"),
                     request_hash: row.get("request_hash"),
-                    user_id,
+                    user_id: stored_user_id,
                     status_code: row.get("status_code"),
                     response_headers: row.get("response_headers"),
                     response_body: row.get("response_body"),
