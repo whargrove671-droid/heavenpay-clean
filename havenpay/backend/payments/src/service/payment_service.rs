@@ -91,12 +91,18 @@ impl PaymentService {
     }
 
     /// List invoices created for a user.
-    pub async fn list_user_invoices(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentServiceError> {
+    pub async fn list_user_invoices(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<Invoice>, PaymentServiceError> {
         Ok(self.invoices.list_for_user(user_id).await?)
     }
 
     /// List outbound payments made by a user.
-    pub async fn list_user_payments(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentServiceError> {
+    pub async fn list_user_payments(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<Payment>, PaymentServiceError> {
         Ok(self.payments.list_for_user(user_id).await?)
     }
 
@@ -190,7 +196,11 @@ impl PaymentService {
         idempotency_key: Uuid,
     ) -> Result<Payment, PaymentServiceError> {
         // 1. Idempotency check
-        if let Some(existing) = self.payments.find_by_idempotency_key(idempotency_key).await? {
+        if let Some(existing) = self
+            .payments
+            .find_by_idempotency_key(idempotency_key)
+            .await?
+        {
             return Ok(existing);
         }
 
@@ -212,12 +222,9 @@ impl PaymentService {
                 .ok_or_else(|| PaymentServiceError::Conflict(format!(
                     "no liability account found for user {user_id}; create account {user_code} first",
                 )))?;
-            let liq_acc = accounts
-                .iter()
-                .find(|a| a.code == "1000")
-                .ok_or_else(|| {
-                    PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
-                })?;
+            let liq_acc = accounts.iter().find(|a| a.code == "1000").ok_or_else(|| {
+                PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
+            })?;
 
             // Check balance before attempting the debit.
             let current_balance = ledger
@@ -257,8 +264,14 @@ impl PaymentService {
 
         if let Err(e) = self.payments.create(&payment).await {
             match e {
-                havenpay_payments::repository::invoice_repo::PaymentRepositoryError::Conflict(_) => {
-                    if let Some(existing) = self.payments.find_by_idempotency_key(idempotency_key).await? {
+                havenpay_payments::repository::invoice_repo::PaymentRepositoryError::Conflict(
+                    _,
+                ) => {
+                    if let Some(existing) = self
+                        .payments
+                        .find_by_idempotency_key(idempotency_key)
+                        .await?
+                    {
                         return Ok(existing);
                     }
                 }

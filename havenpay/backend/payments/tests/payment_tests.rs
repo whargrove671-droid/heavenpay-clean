@@ -1,13 +1,10 @@
-use std::sync::Arc;
 use havenpay_payments::{
-    provider::MockLightningProvider,
-    repository::{
-        invoice_repo::InvoiceRepository,
-        payment_repo::PaymentRepository,
-    },
     domain::{invoice::Invoice, payment::Payment},
+    provider::MockLightningProvider,
+    repository::{invoice_repo::InvoiceRepository, payment_repo::PaymentRepository},
     PaymentService,
 };
+use std::sync::Arc;
 use uuid::Uuid;
 
 // Mock memory repositories for testing
@@ -18,12 +15,18 @@ struct MemoryInvoiceRepo {
 
 #[async_trait::async_trait]
 impl InvoiceRepository for MemoryInvoiceRepo {
-    async fn create(&self, invoice: &Invoice) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn create(
+        &self,
+        invoice: &Invoice,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
         self.invoices.lock().unwrap().push(invoice.clone());
         Ok(())
     }
 
-    async fn find_by_hash(&self, payment_hash: &str) -> Result<Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn find_by_hash(
+        &self,
+        payment_hash: &str,
+    ) -> Result<Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
         let list = self.invoices.lock().unwrap();
         list.iter()
             .find(|i| i.payment_hash == payment_hash)
@@ -31,7 +34,10 @@ impl InvoiceRepository for MemoryInvoiceRepo {
             .ok_or(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
     }
 
-    async fn mark_settled(&self, payment_hash: &str) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn mark_settled(
+        &self,
+        payment_hash: &str,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
         let mut list = self.invoices.lock().unwrap();
         if let Some(inv) = list.iter_mut().find(|i| i.payment_hash == payment_hash) {
             inv.status = havenpay_payments::InvoiceStatus::Settled;
@@ -42,9 +48,17 @@ impl InvoiceRepository for MemoryInvoiceRepo {
         }
     }
 
-    async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn list_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<Invoice>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError>
+    {
         let list = self.invoices.lock().unwrap();
-        Ok(list.iter().filter(|i| i.user_id == user_id).cloned().collect())
+        Ok(list
+            .iter()
+            .filter(|i| i.user_id == user_id)
+            .cloned()
+            .collect())
     }
 }
 
@@ -55,17 +69,32 @@ struct MemoryPaymentRepo {
 
 #[async_trait::async_trait]
 impl PaymentRepository for MemoryPaymentRepo {
-    async fn create(&self, payment: &Payment) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn create(
+        &self,
+        payment: &Payment,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
         self.payments.lock().unwrap().push(payment.clone());
         Ok(())
     }
 
-    async fn find_by_idempotency_key(&self, idempotency_key: Uuid) -> Result<Option<Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn find_by_idempotency_key(
+        &self,
+        idempotency_key: Uuid,
+    ) -> Result<Option<Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError>
+    {
         let list = self.payments.lock().unwrap();
-        Ok(list.iter().find(|p| p.idempotency_key == idempotency_key).cloned())
+        Ok(list
+            .iter()
+            .find(|p| p.idempotency_key == idempotency_key)
+            .cloned())
     }
 
-    async fn mark_succeeded(&self, id: havenpay_payments::PaymentId, preimage: &str, fee_msat: u64) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn mark_succeeded(
+        &self,
+        id: havenpay_payments::PaymentId,
+        preimage: &str,
+        fee_msat: u64,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
         let mut list = self.payments.lock().unwrap();
         if let Some(p) = list.iter_mut().find(|p| p.id == id) {
             p.status = havenpay_payments::PaymentStatus::Succeeded;
@@ -77,7 +106,11 @@ impl PaymentRepository for MemoryPaymentRepo {
         }
     }
 
-    async fn mark_failed(&self, id: havenpay_payments::PaymentId, reason: &str) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn mark_failed(
+        &self,
+        id: havenpay_payments::PaymentId,
+        reason: &str,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
         let mut list = self.payments.lock().unwrap();
         if let Some(p) = list.iter_mut().find(|p| p.id == id) {
             p.status = havenpay_payments::PaymentStatus::Failed;
@@ -88,9 +121,17 @@ impl PaymentRepository for MemoryPaymentRepo {
         }
     }
 
-    async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+    async fn list_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError>
+    {
         let list = self.payments.lock().unwrap();
-        Ok(list.iter().filter(|p| p.user_id == user_id).cloned().collect())
+        Ok(list
+            .iter()
+            .filter(|p| p.user_id == user_id)
+            .cloned()
+            .collect())
     }
 }
 

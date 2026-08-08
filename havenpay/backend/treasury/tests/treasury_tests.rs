@@ -1,15 +1,12 @@
-use std::sync::Arc;
 use havenpay_treasury::{
     domain::{
         approval::{ApprovalRequest, ApprovalStatus},
         policy::PolicyRule,
     },
-    repository::{
-        approval_repo::ApprovalRepository,
-        policy_repo::PolicyRepository,
-    },
+    repository::{approval_repo::ApprovalRepository, policy_repo::PolicyRepository},
     TreasuryService,
 };
+use std::sync::Arc;
 use uuid::Uuid;
 
 #[derive(Default)]
@@ -19,16 +16,28 @@ struct MemoryPolicyRepo {
 
 #[async_trait::async_trait]
 impl PolicyRepository for MemoryPolicyRepo {
-    async fn create(&self, rule: &PolicyRule) -> Result<(), havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
+    async fn create(
+        &self,
+        rule: &PolicyRule,
+    ) -> Result<(), havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
         self.rules.lock().unwrap().push(rule.clone());
         Ok(())
     }
 
-    async fn list_all(&self) -> Result<Vec<PolicyRule>, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
+    async fn list_all(
+        &self,
+    ) -> Result<Vec<PolicyRule>, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError>
+    {
         Ok(self.rules.lock().unwrap().clone())
     }
 
-    async fn evaluate_for_amount(&self, amount_msat: u64) -> Result<Option<PolicyRule>, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
+    async fn evaluate_for_amount(
+        &self,
+        amount_msat: u64,
+    ) -> Result<
+        Option<PolicyRule>,
+        havenpay_treasury::repository::policy_repo::TreasuryRepositoryError,
+    > {
         let rules = self.rules.lock().unwrap();
         Ok(rules.iter().find(|r| r.matches(amount_msat)).cloned())
     }
@@ -41,22 +50,46 @@ struct MemoryApprovalRepo {
 
 #[async_trait::async_trait]
 impl ApprovalRepository for MemoryApprovalRepo {
-    async fn create(&self, request: &ApprovalRequest) -> Result<(), havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
+    async fn create(
+        &self,
+        request: &ApprovalRequest,
+    ) -> Result<(), havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
         self.requests.lock().unwrap().push(request.clone());
         Ok(())
     }
 
-    async fn find_by_id(&self, id: havenpay_treasury::ApprovalRequestId) -> Result<ApprovalRequest, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
+    async fn find_by_id(
+        &self,
+        id: havenpay_treasury::ApprovalRequestId,
+    ) -> Result<ApprovalRequest, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError>
+    {
         let list = self.requests.lock().unwrap();
-        list.iter().find(|r| r.id == id).cloned().ok_or(havenpay_treasury::repository::policy_repo::TreasuryRepositoryError::NotFound)
+        list.iter()
+            .find(|r| r.id == id)
+            .cloned()
+            .ok_or(havenpay_treasury::repository::policy_repo::TreasuryRepositoryError::NotFound)
     }
 
-    async fn list_pending(&self) -> Result<Vec<ApprovalRequest>, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
+    async fn list_pending(
+        &self,
+    ) -> Result<
+        Vec<ApprovalRequest>,
+        havenpay_treasury::repository::policy_repo::TreasuryRepositoryError,
+    > {
         let list = self.requests.lock().unwrap();
-        Ok(list.iter().filter(|r| r.status == ApprovalStatus::Pending).cloned().collect())
+        Ok(list
+            .iter()
+            .filter(|r| r.status == ApprovalStatus::Pending)
+            .cloned()
+            .collect())
     }
 
-    async fn add_signature(&self, request_id: havenpay_treasury::ApprovalRequestId, _admin_id: Uuid) -> Result<ApprovalRequest, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError> {
+    async fn add_signature(
+        &self,
+        request_id: havenpay_treasury::ApprovalRequestId,
+        _admin_id: Uuid,
+    ) -> Result<ApprovalRequest, havenpay_treasury::repository::policy_repo::TreasuryRepositoryError>
+    {
         let mut list = self.requests.lock().unwrap();
         if let Some(r) = list.iter_mut().find(|r| r.id == request_id) {
             r.current_approvals += 1;
@@ -75,7 +108,13 @@ async fn test_policy_matching_and_fee_calculation() {
     let policy_repo = Arc::new(MemoryPolicyRepo::default());
     let approval_repo = Arc::new(MemoryApprovalRepo::default());
 
-    let rule = PolicyRule::new("Standard 1%".to_string(), 0, Some(1_000_000_000), 100, false);
+    let rule = PolicyRule::new(
+        "Standard 1%".to_string(),
+        0,
+        Some(1_000_000_000),
+        100,
+        false,
+    );
     policy_repo.create(&rule).await.unwrap();
 
     let service = TreasuryService::new(policy_repo, approval_repo);

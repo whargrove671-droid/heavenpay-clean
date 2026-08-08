@@ -13,7 +13,10 @@ use crate::{
 #[async_trait]
 pub trait ApprovalRepository: Send + Sync {
     async fn create(&self, request: &ApprovalRequest) -> Result<(), TreasuryRepositoryError>;
-    async fn find_by_id(&self, id: ApprovalRequestId) -> Result<ApprovalRequest, TreasuryRepositoryError>;
+    async fn find_by_id(
+        &self,
+        id: ApprovalRequestId,
+    ) -> Result<ApprovalRequest, TreasuryRepositoryError>;
     async fn list_pending(&self) -> Result<Vec<ApprovalRequest>, TreasuryRepositoryError>;
     async fn add_signature(
         &self,
@@ -99,7 +102,10 @@ impl ApprovalRepository for PgApprovalRepository {
         Ok(())
     }
 
-    async fn find_by_id(&self, id: ApprovalRequestId) -> Result<ApprovalRequest, TreasuryRepositoryError> {
+    async fn find_by_id(
+        &self,
+        id: ApprovalRequestId,
+    ) -> Result<ApprovalRequest, TreasuryRepositoryError> {
         let row = sqlx::query_as::<_, ApprovalRequestRow>(
             r#"
             SELECT id, requester_id, action_type, payload_json, required_approvals, current_approvals, status, created_at, expires_at
