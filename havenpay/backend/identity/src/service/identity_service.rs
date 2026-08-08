@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use chrono::{Duration, Utc};
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 use webauthn_rs::prelude::Passkey;
 
 use crate::{
@@ -21,6 +22,7 @@ use crate::{
         user::{User, UserId},
     },
     repository::{
+        credential_repo::CredentialRepository,
         device_repo::DeviceRepository,
         session_repo::SessionRepository,
         user_repo::{RepositoryError, UserRepository},
