@@ -38,7 +38,6 @@ cp .env.example .env
 > - PostgreSQL: `postgres://havenpay:havenpay_dev@localhost:5432/havenpay`
 > - Redis: `redis://localhost:6379`
 > - WebAuthn Relying Party ID: `localhost`
-> - Ecash Mint Fee: `1%`
 > - Lightning Provider: `alby_hub` (Recommended Tier 1 Gateway for Zero-Capital Node Management; use `mock` for local dev/testing)
 
 ---
@@ -66,7 +65,7 @@ docker compose -f infrastructure/docker/docker-compose.yml ps
 
 ### Step 4: Run Database Migrations & Initialise Ledger Seed Accounts
 
-Initialise the database schema (users, passkeys, sessions, audit logs, double-entry ledger, payments, treasury policies, and ecash tables):
+Initialise the database schema (users, passkeys, sessions, audit logs, double-entry ledger, payments, and treasury policies):
 
 ```bash
 # Option A: Execute automated shell script

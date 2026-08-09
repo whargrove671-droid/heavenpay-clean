@@ -15,4 +15,4 @@ pub use repository::{
     account_repo::{AccountRepository, PgAccountRepository},
     entry_repo::{EntryRepository, PgEntryRepository},
 };
-pub use service::ledger_service::LedgerService;
+pub use service::ledger_service::{LedgerError, LedgerService};

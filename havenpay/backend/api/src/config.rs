@@ -26,8 +26,6 @@ pub struct AppConfig {
     #[serde(default)]
     pub rate_limit: RateLimitConfig,
     #[serde(default)]
-    pub ecash: EcashConfig,
-    #[serde(default)]
     pub lightning: LightningConfig,
 }
 
@@ -57,39 +55,6 @@ impl Default for LightningConfig {
 
 fn default_lightning_provider() -> String {
     "alby_hub".to_string()
-}
-
-/// Ecash Mint configuration (Cashu protocol).
-#[derive(Debug, Clone, Deserialize)]
-pub struct EcashConfig {
-    #[serde(default = "default_ecash_enabled")]
-    pub enabled: bool,
-    #[serde(default = "default_ecash_master_seed")]
-    pub master_seed: String,
-    #[serde(default = "default_ecash_fee_percent")]
-    pub fee_percent: u64,
-}
-
-impl Default for EcashConfig {
-    fn default() -> Self {
-        Self {
-            enabled: default_ecash_enabled(),
-            master_seed: default_ecash_master_seed(),
-            fee_percent: default_ecash_fee_percent(),
-        }
-    }
-}
-
-fn default_ecash_enabled() -> bool {
-    true
-}
-
-fn default_ecash_master_seed() -> String {
-    "default_dev_master_seed_change_in_production_0000000000000000".to_string()
-}
-
-fn default_ecash_fee_percent() -> u64 {
-    1
 }
 
 /// Redis connection settings.

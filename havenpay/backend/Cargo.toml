@@ -1,5 +1,5 @@
 [workspace]
-members = ["api", "common", "ecash", "identity", "ledger", "payments", "treasury"]
+members = ["api", "common", "identity", "ledger", "payments", "treasury"]
 resolver = "2"
 
 [workspace.package]
@@ -70,7 +70,6 @@ proptest = "1.5"
 
 # Internal crates
 havenpay-common = { path = "common" }
-havenpay-ecash = { path = "ecash" }
 havenpay-identity = { path = "identity" }
 havenpay-ledger = { path = "ledger" }
 havenpay-payments = { path = "payments" }

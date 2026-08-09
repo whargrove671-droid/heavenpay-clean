@@ -123,40 +123,14 @@ async fn main() -> anyhow::Result<()> {
         Arc::new(havenpay_treasury::repository::approval_repo::PgApprovalRepository::new(db.clone())),
     ).with_ledger(ledger.clone());
 
-    // Build ecash mint service if enabled in configuration.
-    let ecash = if config.ecash.enabled {
-        let seed = config.ecash.master_seed.as_bytes();
-        let denoms = vec![1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
-        let mint_keyset = havenpay_ecash::MintKeyset::derive_from_seed(seed, "sat", &denoms);
-
-        let spent_repo = Arc::new(havenpay_ecash::PgSpentSecretRepository::new(db.clone()));
-        let quote_repo = Arc::new(havenpay_ecash::PgQuoteRepository::new(db.clone()));
-
-        let mint_service = havenpay_ecash::MintService::new(
-            mint_keyset,
-            spent_repo,
-            quote_repo.clone(),
-            quote_repo,
-            lightning_provider.clone(),
-            config.ecash.fee_percent,
-        )
-        .with_ledger(ledger.clone());
-
-        tracing::info!("ecash mint service initialized");
-        Some(mint_service)
-    } else {
-        None
-    };
-
     // Build shared application state.
-    let state = AppState::with_ecash(
+    let state = AppState::new(
         db.clone(),
         config.clone(),
         identity,
         Some(ledger),
         Some(payments),
         Some(treasury),
-        ecash,
     );
 
     // Configure CORS layer bound to RP origin.
@@ -185,8 +159,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(routes::identity::router())
         .merge(routes::ledger::router())
         .merge(routes::payments::router())
-        .merge(routes::treasury::router())
-        .merge(routes::ecash::router());
+        .merge(routes::treasury::router());
 
     // Gate Swagger UI documentation in production
     if config.server.environment != "production" {

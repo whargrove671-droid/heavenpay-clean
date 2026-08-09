@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-08-09
+
+### Removed
+- **Transaction Mixing & Ecash Subsystem (`havenpay-ecash`)**:
+  - Removed Chaumian Ecash Mint backend crate (`havenpay-ecash`) including Cashu protocol implementations (NUT-00 to NUT-07).
+  - Removed blind signature cryptographic primitives (BDHKE over secp256k1).
+  - Removed all 12 ecash REST API routes (`/v1/keys`, `/v1/mint`, `/v1/melt`, `/v1/swap`, `/v1/checkstate`, `/v1/info`).
+  - Created reverse database migration `20260809000001_drop_ecash_schema.sql` to drop ecash tables and account `2010`.
+  - Updated documentation to reflect a 100% transparent Lightning remittance architecture with full end-to-end accounting auditability.
+
 ## [1.1.0] - 2026-08-07
 
 ### Added
