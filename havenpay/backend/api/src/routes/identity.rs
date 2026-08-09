@@ -320,6 +320,7 @@ async fn authenticate_finish(
 }
 
 /// `DELETE /v1/auth/session` — revoke the current session (logout).
+/// `DELETE /v1/auth/session` — revoke the current session (logout).
 async fn revoke_session(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -328,7 +329,7 @@ async fn revoke_session(
         .identity()
         .revoke_session(current_user.session_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -342,7 +343,7 @@ async fn get_me(
         .identity()
         .get_user(current_user.user_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(UserProfileResponse {
         id: user.id.to_string(),
@@ -372,7 +373,7 @@ async fn list_my_devices(
         .identity()
         .list_devices(current_user.user_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     let resp = devices
         .into_iter()
@@ -402,7 +403,7 @@ async fn revoke_my_device(
         .identity()
         .revoke_device(current_user.user_id, device_id)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
