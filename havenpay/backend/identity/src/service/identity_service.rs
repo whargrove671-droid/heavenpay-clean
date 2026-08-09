@@ -830,8 +830,9 @@ mod tests {
         // Revoking own device succeeds
         service.revoke_device(user1.id, dev1.id).await.unwrap();
         let updated = devices.find_by_id(dev1.id).await.unwrap();
-        assert!(updated.revoked_at.is_some());
+        assert_eq!(updated.status, crate::domain::device::DeviceStatus::Revoked);
     }
+
 
     #[tokio::test]
     async fn test_list_audit_logs_without_audit_repo() {

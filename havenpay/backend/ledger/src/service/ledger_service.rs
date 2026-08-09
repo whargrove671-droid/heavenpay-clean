@@ -238,10 +238,10 @@ mod tests {
                 let current = balances
                     .get(&line.account_id)
                     .cloned()
-                    .unwrap_or_else(|| Money::from_sats(0));
+                    .unwrap_or_else(|| Money::new(0));
                 let new_bal = match line.direction {
-                    EntryDirection::Debit => current.add(line.amount).unwrap(),
-                    EntryDirection::Credit => current.sub(line.amount).unwrap(),
+                    EntryDirection::Debit => current.add(line.amount),
+                    EntryDirection::Credit => current.sub(line.amount),
                 };
                 balances.insert(line.account_id, new_bal);
             }
@@ -255,7 +255,7 @@ mod tests {
             min_required_balance: i64,
         ) -> Result<(), LedgerRepositoryError> {
             let current = self.get_account_balance(checked_account_id).await?;
-            if current.amount_sats() < min_required_balance {
+            if current.amount_minor < min_required_balance {
                 return Err(LedgerRepositoryError::Conflict("insufficient balance".to_string()));
             }
             self.post_entry(entry).await
@@ -277,7 +277,7 @@ mod tests {
             Ok(store
                 .get(&account_id)
                 .cloned()
-                .unwrap_or_else(|| Money::from_sats(0)))
+                .unwrap_or_else(|| Money::new(0)))
         }
     }
 
@@ -400,8 +400,8 @@ mod tests {
 
         let idempotency_key = Uuid::new_v4();
         let lines = vec![
-            (cash.id, EntryDirection::Debit, Money::from_sats(1000)),
-            (equity.id, EntryDirection::Credit, Money::from_sats(1000)),
+            (cash.id, EntryDirection::Debit, Money::new(1000)),
+            (equity.id, EntryDirection::Credit, Money::new(1000)),
         ];
 
         let entry1 = service
@@ -420,7 +420,7 @@ mod tests {
         assert_eq!(entry1.id, entry2.id);
 
         let bal = service.get_account_balance(cash.id).await.unwrap();
-        assert_eq!(bal.amount_sats(), 1000);
+        assert_eq!(bal.amount_minor, 1000);
     }
 
     #[tokio::test]
@@ -436,7 +436,7 @@ mod tests {
             .await
             .unwrap();
 
-        let lines = vec![(cash.id, EntryDirection::Debit, Money::from_sats(1000))];
+        let lines = vec![(cash.id, EntryDirection::Debit, Money::new(1000))];
 
         let res = service
             .post_transaction(Uuid::new_v4(), "Unbalanced".to_string(), lines)
@@ -468,8 +468,8 @@ mod tests {
             .unwrap();
 
         let lines = vec![
-            (cash.id, EntryDirection::Debit, Money::from_sats(1000)),
-            (equity.id, EntryDirection::Credit, Money::from_sats(1000)),
+            (cash.id, EntryDirection::Debit, Money::new(1000)),
+            (equity.id, EntryDirection::Credit, Money::new(1000)),
         ];
 
         // Should fail when cash balance (0) is below required 500
@@ -485,4 +485,5 @@ mod tests {
         assert!(matches!(res, Err(LedgerError::Repository(_))));
     }
 }
+
 
