@@ -107,3 +107,44 @@ fn unauthorized(message: &str) -> Response {
     )
         .into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn test_extract_bearer_token() {
+        let mut req = Request::builder()
+            .header(
+                axum::http::header::AUTHORIZATION,
+                HeaderValue::from_static("Bearer secret_token_123"),
+            )
+            .body(Body::empty())
+            .unwrap();
+
+        assert_eq!(
+            extract_bearer_token(&req),
+            Some("secret_token_123".to_string())
+        );
+
+        let req_no_header = Request::builder().body(Body::empty()).unwrap();
+        assert_eq!(extract_bearer_token(&req_no_header), None);
+
+        let req_basic = Request::builder()
+            .header(
+                axum::http::header::AUTHORIZATION,
+                HeaderValue::from_static("Basic dXNlcjpwYXNz"),
+            )
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(extract_bearer_token(&req_basic), None);
+    }
+
+    #[test]
+    fn test_unauthorized_response() {
+        let resp = unauthorized("Access denied");
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    }
+}
+

@@ -59,3 +59,41 @@ fn forbidden(message: &str) -> Response {
     )
         .into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::Request;
+    use havenpay_identity::domain::{session::SessionId, user::UserId};
+
+    #[tokio::test]
+    async fn test_require_admin_extractor() {
+        let (mut parts, _) = Request::builder().body(()).unwrap().into_parts();
+
+        // Missing extension
+        assert!(RequireAdmin::from_request_parts(&mut parts, &()).await.is_err());
+
+        // User role (not admin)
+        parts.extensions.insert(CurrentUser {
+            user_id: UserId(uuid::Uuid::new_v4()),
+            session_id: SessionId(uuid::Uuid::new_v4()),
+            roles: vec![Role::User],
+        });
+        assert!(RequireAdmin::from_request_parts(&mut parts, &()).await.is_err());
+
+        // Admin role
+        parts.extensions.insert(CurrentUser {
+            user_id: UserId(uuid::Uuid::new_v4()),
+            session_id: SessionId(uuid::Uuid::new_v4()),
+            roles: vec![Role::Admin],
+        });
+        assert!(RequireAdmin::from_request_parts(&mut parts, &()).await.is_ok());
+    }
+
+    #[test]
+    fn test_forbidden_response() {
+        let resp = forbidden("Access denied");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    }
+}
+
