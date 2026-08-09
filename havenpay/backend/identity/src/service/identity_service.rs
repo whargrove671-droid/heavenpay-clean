@@ -514,3 +514,330 @@ pub struct FinishAuthenticationResult {
     pub bearer_token: String,
     pub expires_at: chrono::DateTime<Utc>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::device::DeviceId;
+    use crate::domain::session::SessionId;
+    use crate::domain::user::UserStatus;
+    use crate::webauthn::WebAuthnConfig;
+    use async_trait::async_trait;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    // --- Mock Repositories ---
+
+    #[derive(Default)]
+    struct MockUserRepository {
+        users: Mutex<HashMap<UserId, User>>,
+    }
+
+    #[async_trait]
+    impl UserRepository for MockUserRepository {
+        async fn create(&self, user: &User) -> Result<(), RepositoryError> {
+            let mut store = self.users.lock().unwrap();
+            if store.contains_key(&user.id) {
+                return Err(RepositoryError::Conflict("user exists".to_string()));
+            }
+            store.insert(user.id, user.clone());
+            Ok(())
+        }
+
+        async fn find_by_id(&self, id: UserId) -> Result<User, RepositoryError> {
+            let store = self.users.lock().unwrap();
+            store.get(&id).cloned().ok_or(RepositoryError::NotFound)
+        }
+
+        async fn update_status(&self, id: UserId, status: UserStatus) -> Result<(), RepositoryError> {
+            let mut store = self.users.lock().unwrap();
+            if let Some(user) = store.get_mut(&id) {
+                user.status = status;
+                Ok(())
+            } else {
+                Err(RepositoryError::NotFound)
+            }
+        }
+
+        async fn list(&self, _limit: i64, _offset: i64) -> Result<Vec<User>, RepositoryError> {
+            let store = self.users.lock().unwrap();
+            Ok(store.values().cloned().collect())
+        }
+    }
+
+    #[derive(Default)]
+    struct MockDeviceRepository {
+        devices: Mutex<HashMap<DeviceId, Device>>,
+    }
+
+    #[async_trait]
+    impl DeviceRepository for MockDeviceRepository {
+        async fn create(&self, device: &Device) -> Result<(), RepositoryError> {
+            self.devices.lock().unwrap().insert(device.id, device.clone());
+            Ok(())
+        }
+
+        async fn find_by_id(&self, id: DeviceId) -> Result<Device, RepositoryError> {
+            self.devices
+                .lock()
+                .unwrap()
+                .get(&id)
+                .cloned()
+                .ok_or(RepositoryError::NotFound)
+        }
+
+        async fn list_for_user(&self, user_id: UserId) -> Result<Vec<Device>, RepositoryError> {
+            let store = self.devices.lock().unwrap();
+            Ok(store
+                .values()
+                .filter(|d| d.user_id == user_id)
+                .cloned()
+                .collect())
+        }
+
+        async fn activate(
+            &self,
+            id: DeviceId,
+            _pubkey: Option<String>,
+            _aaguid: String,
+        ) -> Result<(), RepositoryError> {
+            let mut store = self.devices.lock().unwrap();
+            if let Some(d) = store.get_mut(&id) {
+                d.activate(None, "none".to_string());
+                Ok(())
+            } else {
+                Err(RepositoryError::NotFound)
+            }
+        }
+
+        async fn record_use(&self, id: DeviceId) -> Result<(), RepositoryError> {
+            let mut store = self.devices.lock().unwrap();
+            if let Some(d) = store.get_mut(&id) {
+                d.record_use();
+                Ok(())
+            } else {
+                Err(RepositoryError::NotFound)
+            }
+        }
+
+        async fn revoke(&self, id: DeviceId) -> Result<(), RepositoryError> {
+            let mut store = self.devices.lock().unwrap();
+            if let Some(d) = store.get_mut(&id) {
+                d.revoke();
+                Ok(())
+            } else {
+                Err(RepositoryError::NotFound)
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct MockSessionRepository {
+        sessions: Mutex<HashMap<SessionId, Session>>,
+    }
+
+    #[async_trait]
+    impl SessionRepository for MockSessionRepository {
+        async fn create(&self, session: &Session) -> Result<(), RepositoryError> {
+            self.sessions
+                .lock()
+                .unwrap()
+                .insert(session.id, session.clone());
+            Ok(())
+        }
+
+        async fn find_by_id(&self, id: SessionId) -> Result<Session, RepositoryError> {
+            self.sessions
+                .lock()
+                .unwrap()
+                .get(&id)
+                .cloned()
+                .ok_or(RepositoryError::NotFound)
+        }
+
+        async fn find_by_token_hash(&self, hash: &str) -> Result<Session, RepositoryError> {
+            let store = self.sessions.lock().unwrap();
+            store
+                .values()
+                .find(|s| s.token_hash == hash)
+                .cloned()
+                .ok_or(RepositoryError::NotFound)
+        }
+
+        async fn revoke(&self, id: SessionId) -> Result<(), RepositoryError> {
+            let mut store = self.sessions.lock().unwrap();
+            if let Some(s) = store.get_mut(&id) {
+                s.revoke();
+                Ok(())
+            } else {
+                Err(RepositoryError::NotFound)
+            }
+        }
+
+        async fn delete_expired(&self) -> Result<u64, RepositoryError> {
+            let mut store = self.sessions.lock().unwrap();
+            let initial = store.len();
+            store.retain(|_, s| s.is_valid());
+            Ok((initial - store.len()) as u64)
+        }
+    }
+
+    fn test_webauthn() -> Arc<WebAuthnManager> {
+        let config = WebAuthnConfig {
+            rp_id: "localhost".to_string(),
+            rp_name: "Test RP".to_string(),
+            rp_origin: url::Url::parse("http://localhost:8080").unwrap(),
+        };
+        Arc::new(WebAuthnManager::new(&config).unwrap())
+    }
+
+    fn build_service() -> (
+        IdentityService,
+        Arc<MockUserRepository>,
+        Arc<MockDeviceRepository>,
+        Arc<MockSessionRepository>,
+    ) {
+        let users = Arc::new(MockUserRepository::default());
+        let devices = Arc::new(MockDeviceRepository::default());
+        let sessions = Arc::new(MockSessionRepository::default());
+        let service = IdentityService::new(users.clone(), devices.clone(), sessions.clone(), test_webauthn());
+        (service, users, devices, sessions)
+    }
+
+    #[test]
+    fn test_error_conversions_and_display() {
+        let err1: IdentityError = RepositoryError::NotFound.into();
+        assert!(matches!(err1, IdentityError::NotFound));
+
+        let err2: IdentityError = RepositoryError::Conflict("duplicate email".to_string()).into();
+        assert_eq!(format!("{err2}"), "conflict: duplicate email");
+
+        assert_eq!(format!("{}", IdentityError::UserNotActive), "user is not active");
+        assert_eq!(
+            format!("{}", IdentityError::InvalidSession),
+            "session is invalid or expired"
+        );
+    }
+
+    #[test]
+    fn test_token_helpers() {
+        let (raw, hash) = generate_token();
+        assert_eq!(raw.len(), 64);
+        assert_eq!(hash.len(), 64);
+        assert_eq!(hash_token(&raw), hash);
+    }
+
+    #[tokio::test]
+    async fn test_begin_registration_flow() {
+        let (service, users, devices, _) = build_service();
+        let res = service
+            .begin_registration(Some("Bob".to_string()), "Bob's Phone".to_string())
+            .await
+            .unwrap();
+
+        assert_eq!(users.users.lock().unwrap().len(), 1);
+        assert_eq!(devices.devices.lock().unwrap().len(), 1);
+        assert!(res.options_json.contains("publicKey"));
+    }
+
+    #[tokio::test]
+    async fn test_finish_registration_fails_on_active_user() {
+        let (service, users, _, _) = build_service();
+        let user = User::new(Some("Active User".to_string()));
+        users.create(&user).await.unwrap();
+        users.update_status(user.id, UserStatus::Active).await.unwrap();
+
+        let device_id = DeviceId::new();
+        let res = service
+            .finish_registration(user.id, device_id, "{}", "{}", None, None)
+            .await;
+
+        assert!(matches!(res, Err(IdentityError::Conflict(_))));
+    }
+
+    #[tokio::test]
+    async fn test_begin_authentication_fails_for_pending_user() {
+        let (service, users, _, _) = build_service();
+        let user = User::new(Some("Pending User".to_string()));
+        users.create(&user).await.unwrap();
+
+        let res = service.begin_authentication(user.id, vec![]).await;
+        assert!(matches!(res, Err(IdentityError::UserNotActive)));
+    }
+
+    #[tokio::test]
+    async fn test_begin_authentication_succeeds_for_active_user() {
+        let (service, users, _, _) = build_service();
+        let user = User::new(Some("Active User".to_string()));
+        users.create(&user).await.unwrap();
+        users.update_status(user.id, UserStatus::Active).await.unwrap();
+
+        let res = service.begin_authentication(user.id, vec![]).await.unwrap();
+        assert!(res.options_json.contains("publicKey"));
+    }
+
+    #[tokio::test]
+    async fn test_session_validation_and_revocation() {
+        let (service, users, _, sessions) = build_service();
+        let user = User::new(Some("Carol".to_string()));
+        users.create(&user).await.unwrap();
+        users.update_status(user.id, UserStatus::Active).await.unwrap();
+
+        let (raw_token, token_hash) = generate_token();
+        let session = Session::new(
+            user.id,
+            None,
+            token_hash,
+            Utc::now() + Duration::hours(1),
+            None,
+            None,
+        );
+        sessions.create(&session).await.unwrap();
+
+        // Validate session
+        let (val_sess, val_user) = service.validate_session(&raw_token).await.unwrap();
+        assert_eq!(val_sess.id, session.id);
+        assert_eq!(val_user.id, user.id);
+
+        // Revoke session
+        service.revoke_session(session.id).await.unwrap();
+
+        // Validate session after revocation fails
+        let res = service.validate_session(&raw_token).await;
+        assert!(matches!(res, Err(IdentityError::InvalidSession)));
+    }
+
+    #[tokio::test]
+    async fn test_device_list_and_revoke() {
+        let (service, users, devices, _) = build_service();
+        let user1 = User::new(None);
+        let user2 = User::new(None);
+        users.create(&user1).await.unwrap();
+        users.create(&user2).await.unwrap();
+
+        let dev1 = Device::new(user1.id, "Laptop".to_string());
+        let dev2 = Device::new(user2.id, "Phone".to_string());
+        devices.create(&dev1).await.unwrap();
+        devices.create(&dev2).await.unwrap();
+
+        let list1 = service.list_devices(user1.id).await.unwrap();
+        assert_eq!(list1.len(), 1);
+
+        // Attempting to revoke user2's device with user1's ID fails
+        let res = service.revoke_device(user1.id, dev2.id).await;
+        assert!(matches!(res, Err(IdentityError::NotFound)));
+
+        // Revoking own device succeeds
+        service.revoke_device(user1.id, dev1.id).await.unwrap();
+        let updated = devices.find_by_id(dev1.id).await.unwrap();
+        assert!(updated.revoked_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn test_list_audit_logs_without_audit_repo() {
+        let (service, _, _, _) = build_service();
+        let logs = service.list_audit_logs(10, 0).await.unwrap();
+        assert!(logs.is_empty());
+    }
+}
+

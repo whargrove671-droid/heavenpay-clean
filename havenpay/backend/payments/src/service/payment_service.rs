@@ -362,3 +362,215 @@ impl PaymentService {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::invoice::InvoiceId;
+    use crate::domain::payment::{PaymentId, PaymentStatus};
+    use crate::provider::MockLightningProvider;
+    use async_trait::async_trait;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct MockInvoiceRepository {
+        invoices: Mutex<HashMap<String, Invoice>>,
+    }
+
+    #[async_trait]
+    impl InvoiceRepository for MockInvoiceRepository {
+        async fn create(&self, invoice: &Invoice) -> Result<(), PaymentRepositoryError> {
+            let mut store = self.invoices.lock().unwrap();
+            if store.contains_key(&invoice.payment_hash) {
+                return Err(PaymentRepositoryError::Conflict("invoice hash exists".to_string()));
+            }
+            store.insert(invoice.payment_hash.clone(), invoice.clone());
+            Ok(())
+        }
+
+        async fn find_by_hash(&self, hash: &str) -> Result<Invoice, PaymentRepositoryError> {
+            let store = self.invoices.lock().unwrap();
+            store
+                .get(hash)
+                .cloned()
+                .ok_or(PaymentRepositoryError::NotFound)
+        }
+
+        async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError> {
+            let store = self.invoices.lock().unwrap();
+            Ok(store
+                .values()
+                .filter(|i| i.user_id == user_id)
+                .cloned()
+                .collect())
+        }
+
+        async fn mark_settled(&self, hash: &str) -> Result<(), PaymentRepositoryError> {
+            let mut store = self.invoices.lock().unwrap();
+            if let Some(inv) = store.get_mut(hash) {
+                inv.status = InvoiceStatus::Settled;
+                inv.settled_at = Some(chrono::Utc::now());
+                Ok(())
+            } else {
+                Err(PaymentRepositoryError::NotFound)
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct MockPaymentRepository {
+        payments: Mutex<HashMap<PaymentId, Payment>>,
+    }
+
+    #[async_trait]
+    impl PaymentRepository for MockPaymentRepository {
+        async fn create(&self, payment: &Payment) -> Result<(), PaymentRepositoryError> {
+            let mut store = self.payments.lock().unwrap();
+            if store.values().any(|p| p.idempotency_key == payment.idempotency_key) {
+                return Err(PaymentRepositoryError::Conflict("idempotency key exists".to_string()));
+            }
+            store.insert(payment.id, payment.clone());
+            Ok(())
+        }
+
+        async fn find_by_id(&self, id: PaymentId) -> Result<Payment, PaymentRepositoryError> {
+            let store = self.payments.lock().unwrap();
+            store.get(&id).cloned().ok_or(PaymentRepositoryError::NotFound)
+        }
+
+        async fn find_by_idempotency_key(
+            &self,
+            key: Uuid,
+        ) -> Result<Option<Payment>, PaymentRepositoryError> {
+            let store = self.payments.lock().unwrap();
+            Ok(store.values().find(|p| p.idempotency_key == key).cloned())
+        }
+
+        async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentRepositoryError> {
+            let store = self.payments.lock().unwrap();
+            Ok(store
+                .values()
+                .filter(|p| p.user_id == user_id)
+                .cloned()
+                .collect())
+        }
+
+        async fn mark_succeeded(
+            &self,
+            id: PaymentId,
+            preimage: &str,
+            fee_msat: u64,
+        ) -> Result<(), PaymentRepositoryError> {
+            let mut store = self.payments.lock().unwrap();
+            if let Some(p) = store.get_mut(&id) {
+                p.status = PaymentStatus::Succeeded;
+                p.preimage = Some(preimage.to_string());
+                p.fee_msat = fee_msat;
+                Ok(())
+            } else {
+                Err(PaymentRepositoryError::NotFound)
+            }
+        }
+
+        async fn mark_failed(&self, id: PaymentId, reason: &str) -> Result<(), PaymentRepositoryError> {
+            let mut store = self.payments.lock().unwrap();
+            if let Some(p) = store.get_mut(&id) {
+                p.status = PaymentStatus::Failed;
+                p.failure_reason = Some(reason.to_string());
+                Ok(())
+            } else {
+                Err(PaymentRepositoryError::NotFound)
+            }
+        }
+    }
+
+    fn build_service() -> (
+        PaymentService,
+        Arc<MockInvoiceRepository>,
+        Arc<MockPaymentRepository>,
+    ) {
+        let provider = Arc::new(MockLightningProvider::new());
+        let invoices = Arc::new(MockInvoiceRepository::default());
+        let payments = Arc::new(MockPaymentRepository::default());
+        let service = PaymentService::new(provider, invoices.clone(), payments.clone());
+        (service, invoices, payments)
+    }
+
+    #[test]
+    fn test_payment_service_error_display() {
+        assert_eq!(format!("{}", PaymentServiceError::NotFound), "invoice not found");
+        assert_eq!(
+            format!("{}", PaymentServiceError::Conflict("duplicate hash".to_string())),
+            "conflict: duplicate hash"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_create_and_get_deposit_invoice() {
+        let (service, _, _) = build_service();
+        let user_id = Uuid::new_v4();
+
+        let inv = service
+            .create_deposit_invoice(user_id, 100_000, "Subscription".to_string(), 3600)
+            .await
+            .unwrap();
+
+        assert_eq!(inv.user_id, user_id);
+        assert_eq!(inv.amount_msat, 100_000);
+
+        let fetched = service.get_invoice(&inv.payment_hash).await.unwrap();
+        assert_eq!(fetched.id, inv.id);
+
+        let user_invoices = service.list_user_invoices(user_id).await.unwrap();
+        assert_eq!(user_invoices.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_process_settlement_without_ledger() {
+        let (service, invoices, _) = build_service();
+        let user_id = Uuid::new_v4();
+
+        let inv = service
+            .create_deposit_invoice(user_id, 200_000, "Deposit".to_string(), 3600)
+            .await
+            .unwrap();
+
+        service.process_settlement(&inv.payment_hash).await.unwrap();
+
+        let settled = invoices.find_by_hash(&inv.payment_hash).await.unwrap();
+        assert_eq!(settled.status, InvoiceStatus::Settled);
+
+        // Re-settling an already settled invoice returns Ok(()) safely
+        let res = service.process_settlement(&inv.payment_hash).await;
+        assert!(res.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_send_payment_happy_path() {
+        let (service, _, payments) = build_service();
+        let user_id = Uuid::new_v4();
+        let idem_key = Uuid::new_v4();
+
+        let pay = service
+            .send_payment(user_id, "lnbc100n...".to_string(), 100_000, idem_key)
+            .await
+            .unwrap();
+
+        assert_eq!(pay.status, PaymentStatus::Succeeded);
+        assert!(pay.preimage.is_some());
+
+        let user_payments = service.list_user_payments(user_id).await.unwrap();
+        assert_eq!(user_payments.len(), 1);
+        assert_eq!(user_payments[0].idempotency_key, idem_key);
+
+        // Re-sending with same idempotency key returns existing payment
+        let replayed = service
+            .send_payment(user_id, "lnbc100n...".to_string(), 100_000, idem_key)
+            .await
+            .unwrap();
+
+        assert_eq!(replayed.id, pay.id);
+    }
+}
+

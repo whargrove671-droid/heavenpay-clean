@@ -122,3 +122,50 @@ impl LightningProvider for MockLightningProvider {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_provider_error_display() {
+        assert_eq!(format!("{}", ProviderError::InvoiceExpired), "invoice expired");
+        assert_eq!(
+            format!("{}", ProviderError::PaymentFailed("no route".into())),
+            "payment failed: no route"
+        );
+        assert_eq!(
+            format!("{}", ProviderError::Connection("timeout".into())),
+            "provider connection error: timeout"
+        );
+        assert_eq!(
+            format!("{}", ProviderError::Internal("out of memory".into())),
+            "internal error: out of memory"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_mock_lightning_provider_operations() {
+        let provider = MockLightningProvider::new();
+
+        // Node info
+        let info = provider.get_node_info().await.unwrap();
+        assert_eq!(info.alias, "HavenPay-MockNode");
+        assert_eq!(info.num_channels, 10);
+
+        // Create invoice
+        let created = provider
+            .create_invoice(50_000, "Coffee", 3600)
+            .await
+            .unwrap();
+        assert_eq!(created.payment_hash.len(), 64);
+        assert!(created.bolt11.starts_with("lnbc501p"));
+
+        // Pay invoice
+        let paid = provider.pay_invoice(&created.bolt11).await.unwrap();
+        assert_eq!(paid.payment_hash.len(), 64);
+        assert_eq!(paid.preimage.len(), 64);
+        assert_eq!(paid.fee_msat, 1000);
+    }
+}
+

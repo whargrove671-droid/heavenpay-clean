@@ -62,3 +62,30 @@ impl Payment {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_payment_status_as_str() {
+        assert_eq!(PaymentStatus::Pending.as_str(), "pending");
+        assert_eq!(PaymentStatus::Succeeded.as_str(), "succeeded");
+        assert_eq!(PaymentStatus::Failed.as_str(), "failed");
+    }
+
+    #[test]
+    fn test_payment_creation() {
+        let user_id = Uuid::new_v4();
+        let key = Uuid::new_v4();
+        let pay = Payment::new(user_id, "hash456".to_string(), 500_000, key);
+
+        assert_eq!(pay.user_id, user_id);
+        assert_eq!(pay.payment_hash, "hash456");
+        assert_eq!(pay.amount_msat, 500_000);
+        assert_eq!(pay.status, PaymentStatus::Pending);
+        assert_eq!(pay.idempotency_key, key);
+        assert!(pay.preimage.is_none());
+    }
+}
+

@@ -59,3 +59,39 @@ impl Account {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_account_id_display() {
+        let uuid = Uuid::new_v4();
+        let id = AccountId(uuid);
+        assert_eq!(format!("{id}"), uuid.to_string());
+    }
+
+    #[test]
+    fn test_account_type_as_str() {
+        assert_eq!(AccountType::Asset.as_str(), "asset");
+        assert_eq!(AccountType::Liability.as_str(), "liability");
+        assert_eq!(AccountType::Equity.as_str(), "equity");
+        assert_eq!(AccountType::Revenue.as_str(), "revenue");
+        assert_eq!(AccountType::Expense.as_str(), "expense");
+    }
+
+    #[test]
+    fn test_account_creation() {
+        let acc = Account::new(
+            "1000".to_string(),
+            "Cash".to_string(),
+            AccountType::Asset,
+            "SATS".to_string(),
+        );
+        assert_eq!(acc.code, "1000");
+        assert_eq!(acc.name, "Cash");
+        assert_eq!(acc.account_type, AccountType::Asset);
+        assert_eq!(acc.currency, "SATS");
+    }
+}
+

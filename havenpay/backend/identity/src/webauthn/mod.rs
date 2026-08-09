@@ -192,3 +192,76 @@ impl WebAuthnManager {
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config() -> WebAuthnConfig {
+        WebAuthnConfig {
+            rp_id: "localhost".to_string(),
+            rp_name: "HavenPay Test".to_string(),
+            rp_origin: url::Url::parse("http://localhost:8080").unwrap(),
+        }
+    }
+
+    #[test]
+    fn test_webauthn_manager_new() {
+        let manager = WebAuthnManager::new(&test_config());
+        assert!(manager.is_ok());
+    }
+
+    #[test]
+    fn test_begin_registration() {
+        let manager = WebAuthnManager::new(&test_config()).unwrap();
+        let user_id = UserId::new();
+        let (options_json, state_json) = manager
+            .begin_registration(user_id, "alice@example.com")
+            .unwrap();
+
+        assert!(options_json.contains("publicKey"));
+        assert!(!state_json.is_empty());
+    }
+
+    #[test]
+    fn test_finish_registration_invalid_json() {
+        let manager = WebAuthnManager::new(&test_config()).unwrap();
+        let res = manager.finish_registration("invalid state", "invalid response");
+        assert!(matches!(res, Err(WebAuthnError::Serialisation(_))));
+    }
+
+    #[test]
+    fn test_begin_authentication() {
+        let manager = WebAuthnManager::new(&test_config()).unwrap();
+        let (options_json, state_json) = manager.begin_authentication(vec![]).unwrap();
+
+        assert!(options_json.contains("publicKey"));
+        assert!(!state_json.is_empty());
+    }
+
+    #[test]
+    fn test_finish_authentication_invalid_json() {
+        let manager = WebAuthnManager::new(&test_config()).unwrap();
+        let res = manager.finish_authentication("invalid state", "invalid response", unsafe {
+            std::mem::zeroed()
+        });
+        assert!(matches!(res, Err(WebAuthnError::Serialisation(_))));
+    }
+
+    #[test]
+    fn test_webauthn_error_display() {
+        assert_eq!(
+            format!("{}", WebAuthnError::ChallengeNotFound),
+            "challenge expired or not found"
+        );
+        assert_eq!(
+            format!("{}", WebAuthnError::RegistrationFailed("invalid signature".into())),
+            "registration failed: invalid signature"
+        );
+        assert_eq!(
+            format!("{}", WebAuthnError::AuthenticationFailed("user cancelled".into())),
+            "authentication failed: user cancelled"
+        );
+    }
+}
+

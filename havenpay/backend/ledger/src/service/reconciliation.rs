@@ -69,3 +69,30 @@ pub async fn run_reconciliation(pool: &PgPool) -> Result<ReconciliationReport, s
         variance,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_reconciliation_report_serialization() {
+        let report = ReconciliationReport {
+            total_assets: 1000,
+            total_liabilities: 800,
+            total_equity: 200,
+            total_revenue: 50,
+            total_expenses: 50,
+            is_balanced: true,
+            variance: 0,
+        };
+
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("\"is_balanced\":true"));
+        assert!(json.contains("\"variance\":0"));
+
+        let deserialized: ReconciliationReport = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized.total_assets, 1000);
+        assert_eq!(deserialized.variance, 0);
+    }
+}
+

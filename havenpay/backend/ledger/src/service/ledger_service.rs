@@ -179,3 +179,310 @@ impl LedgerService {
             .map_err(|e| LedgerError::Internal(e.into()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct MockAccountRepository {
+        accounts: Mutex<HashMap<AccountId, Account>>,
+    }
+
+    #[async_trait]
+    impl AccountRepository for MockAccountRepository {
+        async fn create(&self, account: &Account) -> Result<(), LedgerRepositoryError> {
+            let mut store = self.accounts.lock().unwrap();
+            if store.values().any(|a| a.code == account.code) {
+                return Err(LedgerRepositoryError::Conflict("code exists".to_string()));
+            }
+            store.insert(account.id, account.clone());
+            Ok(())
+        }
+
+        async fn find_by_id(&self, id: AccountId) -> Result<Account, LedgerRepositoryError> {
+            let store = self.accounts.lock().unwrap();
+            store.get(&id).cloned().ok_or(LedgerRepositoryError::NotFound)
+        }
+
+        async fn find_by_code(&self, code: &str) -> Result<Account, LedgerRepositoryError> {
+            let store = self.accounts.lock().unwrap();
+            store
+                .values()
+                .find(|a| a.code == code)
+                .cloned()
+                .ok_or(LedgerRepositoryError::NotFound)
+        }
+
+        async fn list_all(&self) -> Result<Vec<Account>, LedgerRepositoryError> {
+            let store = self.accounts.lock().unwrap();
+            Ok(store.values().cloned().collect())
+        }
+    }
+
+    #[derive(Default)]
+    struct MockEntryRepository {
+        entries: Mutex<Vec<JournalEntry>>,
+        balances: Mutex<HashMap<AccountId, Money>>,
+    }
+
+    #[async_trait]
+    impl EntryRepository for MockEntryRepository {
+        async fn post_entry(&self, entry: &JournalEntry) -> Result<(), LedgerRepositoryError> {
+            self.entries.lock().unwrap().push(entry.clone());
+            let mut balances = self.balances.lock().unwrap();
+            for line in &entry.lines {
+                let current = balances
+                    .get(&line.account_id)
+                    .cloned()
+                    .unwrap_or_else(|| Money::from_sats(0));
+                let new_bal = match line.direction {
+                    EntryDirection::Debit => current.add(line.amount).unwrap(),
+                    EntryDirection::Credit => current.sub(line.amount).unwrap(),
+                };
+                balances.insert(line.account_id, new_bal);
+            }
+            Ok(())
+        }
+
+        async fn post_entry_with_balance_check(
+            &self,
+            entry: &JournalEntry,
+            checked_account_id: AccountId,
+            min_required_balance: i64,
+        ) -> Result<(), LedgerRepositoryError> {
+            let current = self.get_account_balance(checked_account_id).await?;
+            if current.amount_sats() < min_required_balance {
+                return Err(LedgerRepositoryError::Conflict("insufficient balance".to_string()));
+            }
+            self.post_entry(entry).await
+        }
+
+        async fn find_by_idempotency_key(
+            &self,
+            key: Uuid,
+        ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
+            let store = self.entries.lock().unwrap();
+            Ok(store.iter().find(|e| e.idempotency_key == key).cloned())
+        }
+
+        async fn get_account_balance(
+            &self,
+            account_id: AccountId,
+        ) -> Result<Money, LedgerRepositoryError> {
+            let store = self.balances.lock().unwrap();
+            Ok(store
+                .get(&account_id)
+                .cloned()
+                .unwrap_or_else(|| Money::from_sats(0)))
+        }
+    }
+
+    fn build_service() -> (
+        LedgerService,
+        Arc<MockAccountRepository>,
+        Arc<MockEntryRepository>,
+    ) {
+        let accounts = Arc::new(MockAccountRepository::default());
+        let entries = Arc::new(MockEntryRepository::default());
+        let pool = sqlx::PgPool::connect_lazy("postgres://localhost/test").unwrap();
+        let service = LedgerService::new(accounts.clone(), entries.clone(), pool);
+        (service, accounts, entries)
+    }
+
+    #[test]
+    fn test_ledger_error_display() {
+        assert_eq!(
+            format!("{}", LedgerError::AccountNotFound("1000".to_string())),
+            "account not found: 1000"
+        );
+        assert_eq!(
+            format!("{}", LedgerError::InvalidEntry("unbalanced".to_string())),
+            "invalid entry: unbalanced"
+        );
+        assert_eq!(
+            format!("{}", LedgerError::Conflict("duplicate code".to_string())),
+            "conflict: duplicate code"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_create_and_list_accounts() {
+        let (service, _, _) = build_service();
+        let acc1 = service
+            .create_account(
+                "1000".to_string(),
+                "Cash".to_string(),
+                AccountType::Asset,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let acc2 = service
+            .create_account(
+                "2000".to_string(),
+                "Customer Deposits".to_string(),
+                AccountType::Liability,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let list = service.list_accounts().await.unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(list.iter().any(|a| a.id == acc1.id));
+        assert!(list.iter().any(|a| a.id == acc2.id));
+    }
+
+    #[tokio::test]
+    async fn test_get_user_account_with_fallback() {
+        let (service, _, _) = build_service();
+        let user_id = Uuid::new_v4();
+
+        // Fallback account 2000 doesn't exist yet
+        let err = service.get_user_account(user_id).await;
+        assert!(matches!(err, Err(LedgerError::AccountNotFound(_))));
+
+        // Create fallback account 2000
+        service
+            .create_account(
+                "2000".to_string(),
+                "Customer Liability".to_string(),
+                AccountType::Liability,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let fallback_acc = service.get_user_account(user_id).await.unwrap();
+        assert_eq!(fallback_acc.code, "2000");
+
+        // Create specific user account USER_<id>
+        let specific_acc = service
+            .create_account(
+                format!("USER_{user_id}"),
+                "User Specific".to_string(),
+                AccountType::Liability,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let found = service.get_user_account(user_id).await.unwrap();
+        assert_eq!(found.id, specific_acc.id);
+    }
+
+    #[tokio::test]
+    async fn test_post_transaction_and_idempotency() {
+        let (service, _, _) = build_service();
+        let cash = service
+            .create_account(
+                "1000".to_string(),
+                "Cash".to_string(),
+                AccountType::Asset,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+        let equity = service
+            .create_account(
+                "3000".to_string(),
+                "Equity".to_string(),
+                AccountType::Equity,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let idempotency_key = Uuid::new_v4();
+        let lines = vec![
+            (cash.id, EntryDirection::Debit, Money::from_sats(1000)),
+            (equity.id, EntryDirection::Credit, Money::from_sats(1000)),
+        ];
+
+        let entry1 = service
+            .post_transaction(idempotency_key, "Initial deposit".to_string(), lines.clone())
+            .await
+            .unwrap();
+
+        assert_eq!(entry1.idempotency_key, idempotency_key);
+
+        // Replay same idempotency key
+        let entry2 = service
+            .post_transaction(idempotency_key, "Initial deposit".to_string(), lines)
+            .await
+            .unwrap();
+
+        assert_eq!(entry1.id, entry2.id);
+
+        let bal = service.get_account_balance(cash.id).await.unwrap();
+        assert_eq!(bal.amount_sats(), 1000);
+    }
+
+    #[tokio::test]
+    async fn test_post_transaction_unbalanced_fails() {
+        let (service, _, _) = build_service();
+        let cash = service
+            .create_account(
+                "1000".to_string(),
+                "Cash".to_string(),
+                AccountType::Asset,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let lines = vec![(cash.id, EntryDirection::Debit, Money::from_sats(1000))];
+
+        let res = service
+            .post_transaction(Uuid::new_v4(), "Unbalanced".to_string(), lines)
+            .await;
+
+        assert!(matches!(res, Err(LedgerError::InvalidEntry(_))));
+    }
+
+    #[tokio::test]
+    async fn test_post_transaction_with_balance_check() {
+        let (service, _, _) = build_service();
+        let cash = service
+            .create_account(
+                "1000".to_string(),
+                "Cash".to_string(),
+                AccountType::Asset,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+        let equity = service
+            .create_account(
+                "3000".to_string(),
+                "Equity".to_string(),
+                AccountType::Equity,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let lines = vec![
+            (cash.id, EntryDirection::Debit, Money::from_sats(1000)),
+            (equity.id, EntryDirection::Credit, Money::from_sats(1000)),
+        ];
+
+        // Should fail when cash balance (0) is below required 500
+        let res = service
+            .post_transaction_with_balance_check(
+                Uuid::new_v4(),
+                "Withdrawal".to_string(),
+                lines.clone(),
+                cash.id,
+                500,
+            )
+            .await;
+        assert!(matches!(res, Err(LedgerError::Repository(_))));
+    }
+}
+

@@ -66,3 +66,39 @@ impl Invoice {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+
+    #[test]
+    fn test_invoice_status_as_str() {
+        assert_eq!(InvoiceStatus::Pending.as_str(), "pending");
+        assert_eq!(InvoiceStatus::Settled.as_str(), "settled");
+        assert_eq!(InvoiceStatus::Expired.as_str(), "expired");
+        assert_eq!(InvoiceStatus::Cancelled.as_str(), "cancelled");
+    }
+
+    #[test]
+    fn test_invoice_creation() {
+        let user_id = Uuid::new_v4();
+        let expires_at = Utc::now() + chrono::Duration::hours(1);
+        let inv = Invoice::new(
+            user_id,
+            "hash123".to_string(),
+            "lnbc100n...".to_string(),
+            100_000,
+            "Test invoice".to_string(),
+            expires_at,
+        );
+
+        assert_eq!(inv.user_id, user_id);
+        assert_eq!(inv.payment_hash, "hash123");
+        assert_eq!(inv.bolt11, "lnbc100n...");
+        assert_eq!(inv.amount_msat, 100_000);
+        assert_eq!(inv.status, InvoiceStatus::Pending);
+        assert!(inv.settled_at.is_none());
+    }
+}
+

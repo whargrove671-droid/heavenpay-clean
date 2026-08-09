@@ -143,3 +143,184 @@ impl TreasuryService {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::approval::ApprovalStatus;
+    use async_trait::async_trait;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct MockPolicyRepository {
+        policies: Mutex<Vec<PolicyRule>>,
+    }
+
+    #[async_trait]
+    impl PolicyRepository for MockPolicyRepository {
+        async fn create(&self, policy: &PolicyRule) -> Result<(), TreasuryRepositoryError> {
+            self.policies.lock().unwrap().push(policy.clone());
+            Ok(())
+        }
+
+        async fn list_all(&self) -> Result<Vec<PolicyRule>, TreasuryRepositoryError> {
+            Ok(self.policies.lock().unwrap().clone())
+        }
+
+        async fn evaluate_for_amount(
+            &self,
+            amount_msat: u64,
+        ) -> Result<Option<PolicyRule>, TreasuryRepositoryError> {
+            let store = self.policies.lock().unwrap();
+            Ok(store
+                .iter()
+                .find(|p| p.min_amount_msat <= amount_msat && amount_msat <= p.max_amount_msat)
+                .cloned())
+        }
+    }
+
+    #[derive(Default)]
+    struct MockApprovalRepository {
+        requests: Mutex<HashMap<ApprovalRequestId, ApprovalRequest>>,
+        signatures: Mutex<Vec<(ApprovalRequestId, Uuid)>>,
+    }
+
+    #[async_trait]
+    impl ApprovalRepository for MockApprovalRepository {
+        async fn create(&self, request: &ApprovalRequest) -> Result<(), TreasuryRepositoryError> {
+            self.requests
+                .lock()
+                .unwrap()
+                .insert(request.id, request.clone());
+            Ok(())
+        }
+
+        async fn find_by_id(
+            &self,
+            id: ApprovalRequestId,
+        ) -> Result<ApprovalRequest, TreasuryRepositoryError> {
+            let store = self.requests.lock().unwrap();
+            store.get(&id).cloned().ok_or(TreasuryRepositoryError::NotFound)
+        }
+
+        async fn list_pending(&self) -> Result<Vec<ApprovalRequest>, TreasuryRepositoryError> {
+            let store = self.requests.lock().unwrap();
+            Ok(store
+                .values()
+                .filter(|r| r.status == ApprovalStatus::Pending)
+                .cloned()
+                .collect())
+        }
+
+        async fn add_signature(
+            &self,
+            request_id: ApprovalRequestId,
+            admin_id: Uuid,
+        ) -> Result<ApprovalRequest, TreasuryRepositoryError> {
+            let mut store = self.requests.lock().unwrap();
+            let req = store
+                .get_mut(&request_id)
+                .ok_or(TreasuryRepositoryError::NotFound)?;
+
+            let mut sigs = self.signatures.lock().unwrap();
+            if sigs.iter().any(|(rid, aid)| *rid == request_id && *aid == admin_id) {
+                return Err(TreasuryRepositoryError::Conflict("duplicate signature".to_string()));
+            }
+
+            sigs.push((request_id, admin_id));
+            req.current_approvals += 1;
+            if req.current_approvals >= req.required_approvals {
+                req.status = ApprovalStatus::Approved;
+            }
+
+            Ok(req.clone())
+        }
+    }
+
+    fn build_service() -> (
+        TreasuryService,
+        Arc<MockPolicyRepository>,
+        Arc<MockApprovalRepository>,
+    ) {
+        let policies = Arc::new(MockPolicyRepository::default());
+        let approvals = Arc::new(MockApprovalRepository::default());
+        let service = TreasuryService::new(policies.clone(), approvals.clone());
+        (service, policies, approvals)
+    }
+
+    #[test]
+    fn test_treasury_error_display() {
+        assert_eq!(format!("{}", TreasuryError::NotFound), "not found");
+        assert_eq!(
+            format!("{}", TreasuryError::Conflict("duplicate admin".to_string())),
+            "conflict: duplicate admin"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_policy_evaluation() {
+        let (service, policies, _) = build_service();
+        let rule = PolicyRule {
+            id: Uuid::new_v4(),
+            name: "High Value Transfer".to_string(),
+            min_amount_msat: 10_000_000,
+            max_amount_msat: 100_000_000,
+            required_approvals: 2,
+        };
+        policies.create(&rule).await.unwrap();
+
+        let all = service.list_policies().await.unwrap();
+        assert_eq!(all.len(), 1);
+
+        let matched = service.evaluate_policy(15_000_000).await.unwrap();
+        assert!(matched.is_some());
+        assert_eq!(matched.unwrap().name, "High Value Transfer");
+
+        let unmatched = service.evaluate_policy(1_000).await.unwrap();
+        assert!(unmatched.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_approval_workflow() {
+        let (service, _, _) = build_service();
+        let requester_id = Uuid::new_v4();
+
+        let req = service
+            .submit_approval_request(
+                requester_id,
+                "WITHDRAWAL".to_string(),
+                serde_json::json!({"amount": 50000}),
+                2,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(req.status, ApprovalStatus::Pending);
+
+        let pending = service.list_pending_approvals().await.unwrap();
+        assert_eq!(pending.len(), 1);
+
+        // First admin signs
+        let admin1 = Uuid::new_v4();
+        let sig1 = service.approve_request(req.id, admin1).await.unwrap();
+        assert_eq!(sig1.current_approvals, 1);
+        assert_eq!(sig1.status, ApprovalStatus::Pending);
+
+        // Second admin signs -> meets threshold 2
+        let admin2 = Uuid::new_v4();
+        let sig2 = service.approve_request(req.id, admin2).await.unwrap();
+        assert_eq!(sig2.current_approvals, 2);
+        assert_eq!(sig2.status, ApprovalStatus::Approved);
+    }
+
+    #[tokio::test]
+    async fn test_generate_compliance_report() {
+        let (service, _, _) = build_service();
+        let report = service.generate_compliance_report().await.unwrap();
+
+        assert!(report.reconciliation.is_balanced);
+        assert_eq!(report.pending_approvals_count, 0);
+    }
+}
+

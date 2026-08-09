@@ -70,3 +70,31 @@ impl ApprovalRequest {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_approval_status_as_str() {
+        assert_eq!(ApprovalStatus::Pending.as_str(), "pending");
+        assert_eq!(ApprovalStatus::Approved.as_str(), "approved");
+        assert_eq!(ApprovalStatus::Rejected.as_str(), "rejected");
+        assert_eq!(ApprovalStatus::Expired.as_str(), "expired");
+    }
+
+    #[test]
+    fn test_approval_request_creation() {
+        let req_id = Uuid::new_v4();
+        let payload = serde_json::json!({"amount": 1000000});
+        let req = ApprovalRequest::new(req_id, "TRANSFER".to_string(), payload.clone(), 3, 24);
+
+        assert_eq!(req.requester_id, req_id);
+        assert_eq!(req.action_type, "TRANSFER");
+        assert_eq!(req.payload_json, payload);
+        assert_eq!(req.required_approvals, 3);
+        assert_eq!(req.current_approvals, 0);
+        assert_eq!(req.status, ApprovalStatus::Pending);
+    }
+}
+
