@@ -78,7 +78,7 @@ impl LightningProvider for MockLightningProvider {
             .map_err(|error| ProviderError::Internal(error.to_string()))?;
 
         let mut hasher = Sha256::new();
-        hasher.update(&preimage_bytes);
+        hasher.update(preimage_bytes);
         let payment_hash = hex::encode(hasher.finalize());
 
         let fake_bolt11 = format!("lnbc{}1p{}", amount_msat / 1000, &payment_hash[0..16]);
