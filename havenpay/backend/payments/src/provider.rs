@@ -101,7 +101,7 @@ impl LightningProvider for MockLightningProvider {
         let preimage = hex::encode(preimage_bytes);
 
         let mut hasher = Sha256::new();
-        hasher.update(&preimage_bytes);
+        hasher.update(preimage_bytes);
         let payment_hash = hex::encode(hasher.finalize());
 
         tracing::info!(bolt11, payment_hash = %payment_hash, "mock payment sent successfully");

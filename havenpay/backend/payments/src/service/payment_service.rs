@@ -141,7 +141,7 @@ impl PaymentService {
 
             if let (Some(liq), Some(liab), Some(fee)) = (liquidity_acc, liability_acc, fee_acc) {
                 let amount_sats = (invoice.amount_msat / 1000) as i64;
-                let fee_sats = (amount_sats * 1) / 100; // Transparent 1% platform fee
+                let fee_sats = amount_sats / 100; // Transparent 1% platform fee
                 let user_sats = amount_sats - fee_sats;
 
                 let idempotency_key = Uuid::new_v5(&Uuid::NAMESPACE_OID, payment_hash.as_bytes());
