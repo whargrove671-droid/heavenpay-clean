@@ -261,6 +261,18 @@ mod tests {
             self.post_entry(entry).await
         }
 
+        async fn find_by_id(
+            &self,
+            id: crate::domain::entry::EntryId,
+        ) -> Result<JournalEntry, LedgerRepositoryError> {
+            let store = self.entries.lock().unwrap();
+            store
+                .iter()
+                .find(|e| e.id == id)
+                .cloned()
+                .ok_or(LedgerRepositoryError::NotFound)
+        }
+
         async fn find_by_idempotency_key(
             &self,
             key: Uuid,
@@ -268,6 +280,7 @@ mod tests {
             let store = self.entries.lock().unwrap();
             Ok(store.iter().find(|e| e.idempotency_key == key).cloned())
         }
+
 
         async fn get_account_balance(
             &self,

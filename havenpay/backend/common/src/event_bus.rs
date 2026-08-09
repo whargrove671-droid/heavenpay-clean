@@ -68,9 +68,10 @@ mod tests {
     #[tokio::test]
     async fn test_publish_without_subscribers() {
         let bus = InMemoryEventBus::default();
-        let event = DomainEvent::UserCreated {
+        let event = DomainEvent::UserRegistered {
             user_id: Uuid::new_v4(),
-            email: "test@example.com".to_string(),
+            display_name: Some("test@example.com".to_string()),
+            occurred_at: chrono::Utc::now(),
         };
         let res = bus.publish(event).await;
         assert!(res.is_ok());
@@ -82,9 +83,10 @@ mod tests {
         let mut rx1 = bus.subscribe();
         let mut rx2 = bus.subscribe();
 
-        let event = DomainEvent::UserCreated {
+        let event = DomainEvent::UserRegistered {
             user_id: Uuid::new_v4(),
-            email: "user1@example.com".to_string(),
+            display_name: Some("user1@example.com".to_string()),
+            occurred_at: chrono::Utc::now(),
         };
 
         bus.publish(event.clone()).await.unwrap();
@@ -93,13 +95,17 @@ mod tests {
         let received2 = rx2.recv().await.unwrap();
 
         match (received1, received2) {
-            (DomainEvent::UserCreated { email: e1, .. }, DomainEvent::UserCreated { email: e2, .. }) => {
-                assert_eq!(e1, "user1@example.com");
-                assert_eq!(e2, "user1@example.com");
+            (
+                DomainEvent::UserRegistered { display_name: e1, .. },
+                DomainEvent::UserRegistered { display_name: e2, .. },
+            ) => {
+                assert_eq!(e1, Some("user1@example.com".to_string()));
+                assert_eq!(e2, Some("user1@example.com".to_string()));
             }
             _ => panic!("unexpected event variant"),
         }
     }
+
 
     #[test]
     fn test_event_bus_error_display() {

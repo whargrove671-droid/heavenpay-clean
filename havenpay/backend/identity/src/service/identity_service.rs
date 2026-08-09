@@ -558,11 +558,6 @@ mod tests {
                 Err(RepositoryError::NotFound)
             }
         }
-
-        async fn list(&self, _limit: i64, _offset: i64) -> Result<Vec<User>, RepositoryError> {
-            let store = self.users.lock().unwrap();
-            Ok(store.values().cloned().collect())
-        }
     }
 
     #[derive(Default)]
@@ -674,13 +669,19 @@ mod tests {
             }
         }
 
-        async fn delete_expired(&self) -> Result<u64, RepositoryError> {
+        async fn revoke_all_for_user(&self, user_id: UserId) -> Result<u64, RepositoryError> {
             let mut store = self.sessions.lock().unwrap();
-            let initial = store.len();
-            store.retain(|_, s| s.is_valid());
-            Ok((initial - store.len()) as u64)
+            let mut count = 0;
+            for s in store.values_mut() {
+                if s.user_id == user_id && !s.revoked {
+                    s.revoke();
+                    count += 1;
+                }
+            }
+            Ok(count)
         }
     }
+
 
     fn test_webauthn() -> Arc<WebAuthnManager> {
         let config = WebAuthnConfig {
