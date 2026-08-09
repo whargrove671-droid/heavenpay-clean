@@ -259,6 +259,67 @@ impl OutboxRepository for PgOutboxRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    pub struct InMemoryOutboxRepository {
+        pub events: Arc<Mutex<Vec<OutboxEvent>>>,
+    }
+
+    #[async_trait]
+    impl OutboxRepository for InMemoryOutboxRepository {
+        async fn insert_event(
+            &self,
+            _tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+            event: &OutboxEvent,
+        ) -> Result<(), crate::repository::CommonRepositoryError> {
+            self.events.lock().unwrap().push(event.clone());
+            Ok(())
+        }
+
+        async fn fetch_pending(
+            &self,
+            batch_size: i64,
+        ) -> Result<Vec<OutboxEvent>, crate::repository::CommonRepositoryError> {
+            let events = self.events.lock().unwrap();
+            let pending: Vec<OutboxEvent> = events
+                .iter()
+                .filter(|e| e.status == OutboxStatus::Pending)
+                .take(batch_size as usize)
+                .cloned()
+                .collect();
+            Ok(pending)
+        }
+
+        async fn mark_published(
+            &self,
+            event_id: Uuid,
+        ) -> Result<(), crate::repository::CommonRepositoryError> {
+            let mut events = self.events.lock().unwrap();
+            if let Some(event) = events.iter_mut().find(|e| e.id == event_id) {
+                event.status = OutboxStatus::Published;
+                event.published_at = Some(Utc::now());
+            }
+            Ok(())
+        }
+
+        async fn mark_retry_or_fail(
+            &self,
+            event_id: Uuid,
+            max_retries: i32,
+        ) -> Result<(), crate::repository::CommonRepositoryError> {
+            let mut events = self.events.lock().unwrap();
+            if let Some(event) = events.iter_mut().find(|e| e.id == event_id) {
+                event.retry_count += 1;
+                if event.retry_count >= max_retries {
+                    event.status = OutboxStatus::DeadLetter;
+                } else {
+                    event.status = OutboxStatus::Pending;
+                }
+            }
+            Ok(())
+        }
+    }
 
     #[test]
     fn outbox_event_new_is_pending() {
@@ -275,11 +336,33 @@ mod tests {
 
     #[test]
     fn outbox_status_roundtrip() {
+        assert_eq!(OutboxStatus::Pending.as_str(), "pending");
+        assert_eq!(OutboxStatus::Published.as_str(), "published");
+        assert_eq!(OutboxStatus::Failed.as_str(), "failed");
+        assert_eq!(OutboxStatus::DeadLetter.as_str(), "dead_letter");
+
         assert_eq!(OutboxStatus::from_str("pending"), OutboxStatus::Pending);
         assert_eq!(OutboxStatus::from_str("published"), OutboxStatus::Published);
         assert_eq!(OutboxStatus::from_str("failed"), OutboxStatus::Failed);
         assert_eq!(OutboxStatus::from_str("dead_letter"), OutboxStatus::DeadLetter);
         assert_eq!(OutboxStatus::from_str("unknown"), OutboxStatus::Pending);
+    }
+
+    #[test]
+    fn outbox_event_with_metadata_builder() {
+        let corr_id = Uuid::new_v4();
+        let cause_id = Uuid::new_v4();
+        let event = OutboxEvent::new(
+            Uuid::new_v4(),
+            "user_registered",
+            serde_json::json!({"user_id": "123"}),
+        )
+        .with_metadata(2, corr_id, Some(cause_id), "custom-producer");
+
+        assert_eq!(event.version, 2);
+        assert_eq!(event.correlation_id, Some(corr_id));
+        assert_eq!(event.causation_id, Some(cause_id));
+        assert_eq!(event.producer, "custom-producer");
     }
 
     #[test]
@@ -293,5 +376,49 @@ mod tests {
         assert!(json.contains("payment_settled"));
         assert!(json.contains("pending"));
     }
+
+    #[tokio::test]
+    async fn test_in_memory_outbox_repository_workflow() {
+        let repo = InMemoryOutboxRepository::default();
+
+        let event1 = OutboxEvent::new(
+            Uuid::new_v4(),
+            "payment_created",
+            serde_json::json!({"amount": 500}),
+        );
+        let event2 = OutboxEvent::new(
+            Uuid::new_v4(),
+            "payment_created",
+            serde_json::json!({"amount": 1000}),
+        );
+
+        // Store events in memory
+        repo.events.lock().unwrap().push(event1.clone());
+        repo.events.lock().unwrap().push(event2.clone());
+
+        // Fetch pending
+        let pending = repo.fetch_pending(10).await.unwrap();
+        assert_eq!(pending.len(), 2);
+
+        // Mark event1 published
+        repo.mark_published(event1.id).await.unwrap();
+
+        let pending_after_pub = repo.fetch_pending(10).await.unwrap();
+        assert_eq!(pending_after_pub.len(), 1);
+        assert_eq!(pending_after_pub[0].id, event2.id);
+
+        // Retry event2 up to max_retries (default 5)
+        for _ in 0..4 {
+            repo.mark_retry_or_fail(event2.id, 5).await.unwrap();
+        }
+        let pending_retry = repo.fetch_pending(10).await.unwrap();
+        assert_eq!(pending_retry.len(), 1);
+
+        // 5th retry pushes it to DeadLetter
+        repo.mark_retry_or_fail(event2.id, 5).await.unwrap();
+        let pending_final = repo.fetch_pending(10).await.unwrap();
+        assert_eq!(pending_final.len(), 0);
+    }
 }
+
 

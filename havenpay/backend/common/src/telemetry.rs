@@ -110,3 +110,43 @@ pub fn shutdown_telemetry() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn test_telemetry_config_defaults() {
+        let config = TelemetryConfig::default();
+        assert_eq!(config.service_name, "havenpay-service");
+        assert_eq!(config.log_level, "info");
+        assert_eq!(config.log_format, "json");
+    }
+
+    #[test]
+    fn test_create_tracer_without_endpoint() {
+        let config = TelemetryConfig {
+            service_name: "test-service".to_string(),
+            log_level: "debug".to_string(),
+            log_format: "pretty".to_string(),
+            otel_endpoint: None,
+        };
+        let tracer = create_tracer(&config);
+        assert!(tracer.is_none());
+    }
+
+    #[test]
+    fn test_trace_context_inject_and_extract() {
+        let mut headers = HashMap::new();
+        inject_trace_context(&mut headers);
+        let _cx = extract_trace_context(&headers);
+        // Does not panic and handles headers cleanly
+    }
+
+    #[test]
+    fn test_shutdown_telemetry_no_panic() {
+        shutdown_telemetry();
+    }
+}
+

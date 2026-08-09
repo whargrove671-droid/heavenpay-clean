@@ -51,3 +51,62 @@ impl EventBus for InMemoryEventBus {
         self.sender.subscribe()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[tokio::test]
+    async fn test_in_memory_event_bus_default_and_new() {
+        let bus1 = InMemoryEventBus::default();
+        let bus2 = InMemoryEventBus::new(16);
+        assert_eq!(bus1.sender.receiver_count(), 0);
+        assert_eq!(bus2.sender.receiver_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_publish_without_subscribers() {
+        let bus = InMemoryEventBus::default();
+        let event = DomainEvent::UserCreated {
+            user_id: Uuid::new_v4(),
+            email: "test@example.com".to_string(),
+        };
+        let res = bus.publish(event).await;
+        assert!(res.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_publish_and_subscribe_multiple() {
+        let bus = InMemoryEventBus::new(32);
+        let mut rx1 = bus.subscribe();
+        let mut rx2 = bus.subscribe();
+
+        let event = DomainEvent::UserCreated {
+            user_id: Uuid::new_v4(),
+            email: "user1@example.com".to_string(),
+        };
+
+        bus.publish(event.clone()).await.unwrap();
+
+        let received1 = rx1.recv().await.unwrap();
+        let received2 = rx2.recv().await.unwrap();
+
+        match (received1, received2) {
+            (DomainEvent::UserCreated { email: e1, .. }, DomainEvent::UserCreated { email: e2, .. }) => {
+                assert_eq!(e1, "user1@example.com");
+                assert_eq!(e2, "user1@example.com");
+            }
+            _ => panic!("unexpected event variant"),
+        }
+    }
+
+    #[test]
+    fn test_event_bus_error_display() {
+        let err1 = EventBusError::PublishFailed("channel closed".to_string());
+        let err2 = EventBusError::SubscriptionFailed("lagged behind".to_string());
+        assert_eq!(format!("{err1}"), "failed to publish event: channel closed");
+        assert_eq!(format!("{err2}"), "subscription error: lagged behind");
+    }
+}
+

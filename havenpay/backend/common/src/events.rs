@@ -104,3 +104,108 @@ impl DomainEvent {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_event_metadata_creation_and_builder() {
+        let meta = EventMetadata::new("identity-service", 1);
+        assert_eq!(meta.producer, "identity-service");
+        assert_eq!(meta.schema_version, 1);
+        assert!(meta.causation_id.is_none());
+
+        let corr_id = Uuid::new_v4();
+        let cause_id = Uuid::new_v4();
+        let updated = meta.with_correlation(corr_id, Some(cause_id));
+
+        assert_eq!(updated.correlation_id, corr_id);
+        assert_eq!(updated.causation_id, Some(cause_id));
+    }
+
+    #[test]
+    fn test_event_envelope_creation() {
+        let event = DomainEvent::UserActivated {
+            user_id: Uuid::new_v4(),
+            occurred_at: Utc::now(),
+        };
+        let envelope = EventEnvelope::new("identity-service", 2, event.clone());
+        assert_eq!(envelope.metadata.producer, "identity-service");
+        assert_eq!(envelope.metadata.schema_version, 2);
+        assert_eq!(envelope.event.event_type(), "user_activated");
+    }
+
+    #[test]
+    fn test_domain_event_types_and_serde() {
+        let now = Utc::now();
+        let uid = Uuid::new_v4();
+        let iid = Uuid::new_v4();
+        let pid = Uuid::new_v4();
+
+        let events = vec![
+            (
+                DomainEvent::UserRegistered {
+                    user_id: uid,
+                    display_name: Some("Alice".into()),
+                    occurred_at: now,
+                },
+                "user_registered",
+            ),
+            (
+                DomainEvent::UserActivated {
+                    user_id: uid,
+                    occurred_at: now,
+                },
+                "user_activated",
+            ),
+            (
+                DomainEvent::JournalEntryPosted {
+                    entry_id: Uuid::new_v4(),
+                    idempotency_key: Uuid::new_v4(),
+                    description: "Deposit".into(),
+                    occurred_at: now,
+                },
+                "journal_entry_posted",
+            ),
+            (
+                DomainEvent::PaymentInvoiceCreated {
+                    invoice_id: iid,
+                    user_id: uid,
+                    amount_sats: 1000,
+                    occurred_at: now,
+                },
+                "payment_invoice_created",
+            ),
+            (
+                DomainEvent::PaymentSettled {
+                    payment_id: pid,
+                    invoice_id: iid,
+                    user_id: uid,
+                    amount_sats: 1000,
+                    fee_sats: 10,
+                    occurred_at: now,
+                },
+                "payment_settled",
+            ),
+            (
+                DomainEvent::PolicyCreated {
+                    policy_id: Uuid::new_v4(),
+                    policy_name: "Default Policy".into(),
+                    created_by: uid,
+                    occurred_at: now,
+                },
+                "policy_created",
+            ),
+        ];
+
+        for (event, expected_type) in events {
+            assert_eq!(event.event_type(), expected_type);
+
+            let json = serde_json::to_string(&event).expect("serde serialize");
+            let deserialized: DomainEvent = serde_json::from_str(&json).expect("serde deserialize");
+            assert_eq!(deserialized.event_type(), expected_type);
+        }
+    }
+}
+
+
