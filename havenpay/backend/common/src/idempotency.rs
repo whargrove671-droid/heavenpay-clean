@@ -98,6 +98,16 @@ impl IdempotencyRepository for PgIdempotencyRepository {
 
         match existing {
             Some(row) => {
+                let status_code: i16 = row.get("status_code");
+                if status_code == 0 {
+                    return Err(crate::repository::CommonRepositoryError::Conflict(
+                        format!(
+                            "idempotency key {} is currently being processed by another in-flight request",
+                            key
+                        ),
+                    ));
+                }
+
                 let stored_user_id: Option<Uuid> = row.get("user_id");
                 if stored_user_id != user_id {
                     return Err(crate::repository::CommonRepositoryError::Conflict(
@@ -123,7 +133,7 @@ impl IdempotencyRepository for PgIdempotencyRepository {
                     request_path: row.get("request_path"),
                     request_hash: row.get("request_hash"),
                     user_id: stored_user_id,
-                    status_code: row.get("status_code"),
+                    status_code,
                     response_headers: row.get("response_headers"),
                     response_body: row.get("response_body"),
                     created_at: row.get("created_at"),

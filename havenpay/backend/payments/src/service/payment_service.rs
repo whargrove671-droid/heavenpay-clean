@@ -317,29 +317,39 @@ impl PaymentService {
             }
             Err(e) => {
                 let reason = e.to_string();
-                self.payments.mark_failed(payment.id, &reason).await?;
-                tracing::warn!(user_id = %user_id, payment_id = %payment.id.0, error = %reason, "outbound payment failed");
+                let is_ambiguous = matches!(e, ProviderError::Connection(_));
+                if is_ambiguous {
+                    tracing::warn!(
+                        user_id = %user_id,
+                        payment_id = %payment.id.0,
+                        error = %reason,
+                        "ambiguous provider error — payment remains pending; ledger reservation NOT reversed"
+                    );
+                } else {
+                    self.payments.mark_failed(payment.id, &reason).await?;
+                    tracing::warn!(user_id = %user_id, payment_id = %payment.id.0, error = %reason, "outbound payment failed");
 
-                // Reverse the ledger reservation — idempotent reversal entry.
-                if let (Some(ledger), Some((liab_id, liq_id))) = (&self.ledger, reservation) {
-                    let reversal_idem = Uuid::new_v5(&idempotency_key, b"outbound_reversal");
-                    let reversal_lines = vec![
-                        (liq_id, EntryDirection::Debit, Money::new(req_sats)),
-                        (liab_id, EntryDirection::Credit, Money::new(req_sats)),
-                    ];
-                    if let Err(rev_err) = ledger
-                        .post_transaction(
-                            reversal_idem,
-                            format!("Reversal for failed payment {}", payment.id.0),
-                            reversal_lines,
-                        )
-                        .await
-                    {
-                        tracing::error!(
-                            error = %rev_err,
-                            payment_id = %payment.id.0,
-                            "CRITICAL: failed to reverse ledger reservation — manual intervention required"
-                        );
+                    // Reverse the ledger reservation — idempotent reversal entry.
+                    if let (Some(ledger), Some((liab_id, liq_id))) = (&self.ledger, reservation) {
+                        let reversal_idem = Uuid::new_v5(&idempotency_key, b"outbound_reversal");
+                        let reversal_lines = vec![
+                            (liq_id, EntryDirection::Debit, Money::new(req_sats)),
+                            (liab_id, EntryDirection::Credit, Money::new(req_sats)),
+                        ];
+                        if let Err(rev_err) = ledger
+                            .post_transaction(
+                                reversal_idem,
+                                format!("Reversal for failed payment {}", payment.id.0),
+                                reversal_lines,
+                            )
+                            .await
+                        {
+                            tracing::error!(
+                                error = %rev_err,
+                                payment_id = %payment.id.0,
+                                "CRITICAL: failed to reverse ledger reservation — manual intervention required"
+                            );
+                        }
                     }
                 }
 
