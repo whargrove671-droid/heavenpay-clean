@@ -42,7 +42,7 @@ impl RateLimiter {
         let now = Instant::now();
         let mut map = self.attempts.lock().unwrap_or_else(|e| e.into_inner());
 
-        let timestamps = map.entry(key.to_string()).or_insert_with(Vec::new);
+        let timestamps = map.entry(key.to_string()).or_default();
 
         // Retain timestamps within window
         let window = self.window;
