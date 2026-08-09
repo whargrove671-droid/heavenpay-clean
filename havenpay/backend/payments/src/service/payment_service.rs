@@ -366,13 +366,6 @@ impl PaymentService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::invoice::InvoiceId;
-    use crate::domain::payment::{PaymentId, PaymentStatus};
-    use crate::provider::MockLightningProvider;
-    use async_trait::async_trait;
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-
     #[derive(Default)]
     struct MockInvoiceRepository {
         invoices: Mutex<HashMap<String, Invoice>>,
@@ -406,12 +399,12 @@ mod tests {
                 .collect())
         }
 
-        async fn mark_settled(&self, hash: &str) -> Result<(), PaymentRepositoryError> {
+        async fn mark_settled(&self, hash: &str) -> Result<Invoice, PaymentRepositoryError> {
             let mut store = self.invoices.lock().unwrap();
             if let Some(inv) = store.get_mut(hash) {
                 inv.status = InvoiceStatus::Settled;
                 inv.settled_at = Some(chrono::Utc::now());
-                Ok(())
+                Ok(inv.clone())
             } else {
                 Err(PaymentRepositoryError::NotFound)
             }
@@ -434,11 +427,6 @@ mod tests {
             Ok(())
         }
 
-        async fn find_by_id(&self, id: PaymentId) -> Result<Payment, PaymentRepositoryError> {
-            let store = self.payments.lock().unwrap();
-            store.get(&id).cloned().ok_or(PaymentRepositoryError::NotFound)
-        }
-
         async fn find_by_idempotency_key(
             &self,
             key: Uuid,
@@ -446,6 +434,7 @@ mod tests {
             let store = self.payments.lock().unwrap();
             Ok(store.values().find(|p| p.idempotency_key == key).cloned())
         }
+
 
         async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentRepositoryError> {
             let store = self.payments.lock().unwrap();

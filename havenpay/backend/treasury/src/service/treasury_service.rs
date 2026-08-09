@@ -261,13 +261,13 @@ mod tests {
     #[tokio::test]
     async fn test_policy_evaluation() {
         let (service, policies, _) = build_service();
-        let rule = PolicyRule {
-            id: Uuid::new_v4(),
-            name: "High Value Transfer".to_string(),
-            min_amount_msat: 10_000_000,
-            max_amount_msat: 100_000_000,
-            required_approvals: 2,
-        };
+        let rule = PolicyRule::new(
+            "High Value Transfer".to_string(),
+            10_000_000,
+            Some(100_000_000),
+            100,
+            true,
+        );
         policies.create(&rule).await.unwrap();
 
         let all = service.list_policies().await.unwrap();
@@ -275,11 +275,12 @@ mod tests {
 
         let matched = service.evaluate_policy(15_000_000).await.unwrap();
         assert!(matched.is_some());
-        assert_eq!(matched.unwrap().name, "High Value Transfer");
+        assert_eq!(matched.unwrap().rule_name, "High Value Transfer");
 
         let unmatched = service.evaluate_policy(1_000).await.unwrap();
         assert!(unmatched.is_none());
     }
+
 
     #[tokio::test]
     async fn test_approval_workflow() {
