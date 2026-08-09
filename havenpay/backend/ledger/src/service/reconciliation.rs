@@ -1,7 +1,8 @@
 //! System-wide reconciliation audit engine.
 
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
+
 
 /// Summary report returned by system reconciliation audit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14,29 +15,6 @@ pub struct ReconciliationReport {
     pub is_balanced: bool,
     pub variance: i64,
 }
-
-use sqlx::Row;
-
-pub async fn run_reconciliation(pool: &PgPool) -> Result<ReconciliationReport, sqlx::Error> {
-    let rows = sqlx::query(
-        r#"
-        SELECT
-            a.type as account_type,
-            COALESCE(SUM(CASE WHEN el.direction = 'debit' THEN el.amount_minor ELSE 0 END), 0) as total_debit,
-            COALESCE(SUM(CASE WHEN el.direction = 'credit' THEN el.amount_minor ELSE 0 END), 0) as total_credit
-        FROM accounts a
-        LEFT JOIN entry_lines el ON a.id = el.account_id
-        GROUP BY a.type
-        "#,
-    )
-    .fetch_all(pool)
-    .await?;
-
-    let mut assets = 0i64;
-    let mut liabilities = 0i64;
-    let mut equity = 0i64;
-    let mut revenue = 0i64;
-    let mut expenses = 0i64;
 
 pub fn calculate_reconciliation(rows: Vec<(&str, i64, i64)>) -> ReconciliationReport {
     let mut assets = 0i64;
@@ -97,6 +75,7 @@ pub async fn run_reconciliation(pool: &PgPool) -> Result<ReconciliationReport, s
 
     Ok(calculate_reconciliation(row_tuples))
 }
+
 
 #[cfg(test)]
 mod tests {
