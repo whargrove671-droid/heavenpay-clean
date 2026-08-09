@@ -100,7 +100,9 @@ impl PaymentRepository for MemoryPaymentRepo {
 
 // ── Fault-Injecting Provider Mock ─────────────────────────────────────────
 
+#[derive(Default)]
 pub enum FaultMode {
+    #[default]
     None,
     Timeout,
     NetworkDrop,
@@ -115,7 +117,7 @@ pub struct FaultInjectingProvider {
 
 #[async_trait]
 impl LightningProvider for FaultInjectingProvider {
-    async fn create_invoice(&self, amount_msat: u64, description: &str, expiry_secs: u32) -> Result<CreateInvoiceResult, ProviderError> {
+    async fn create_invoice(&self, amount_msat: u64, _description: &str, expiry_secs: u32) -> Result<CreateInvoiceResult, ProviderError> {
         let expires_at = chrono::Utc::now() + chrono::Duration::seconds(expiry_secs as i64);
         Ok(CreateInvoiceResult {
             payment_hash: format!("hash_{}", Uuid::new_v4()),

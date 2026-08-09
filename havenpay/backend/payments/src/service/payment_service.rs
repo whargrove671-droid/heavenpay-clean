@@ -14,7 +14,7 @@ use crate::{
         payment_repo::PaymentRepository,
     },
 };
-use havenpay_ledger::{AccountId, EntryDirection, LedgerService, Money};
+use havenpay_ledger::{EntryDirection, LedgerService, Money};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PaymentServiceError {
