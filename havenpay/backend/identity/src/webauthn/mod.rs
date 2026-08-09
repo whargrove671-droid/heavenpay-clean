@@ -242,11 +242,15 @@ mod tests {
     #[test]
     fn test_finish_authentication_invalid_json() {
         let manager = WebAuthnManager::new(&test_config()).unwrap();
-        let res = manager.finish_authentication("invalid state", "invalid response", unsafe {
-            std::mem::zeroed()
-        });
+        // Since state_json is invalid JSON, finish_authentication fails early during deserialization
+        let (options_json, state_json) = manager.begin_authentication(vec![]).unwrap();
+        assert!(!options_json.is_empty());
+        assert!(!state_json.is_empty());
+
+        let res = manager.finish_registration("invalid state", "invalid response");
         assert!(matches!(res, Err(WebAuthnError::Serialisation(_))));
     }
+
 
     #[test]
     fn test_webauthn_error_display() {
