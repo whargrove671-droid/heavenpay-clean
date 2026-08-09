@@ -196,83 +196,87 @@ impl PaymentService {
         idempotency_key: Uuid,
     ) -> Result<Payment, PaymentServiceError> {
         // 1. Idempotency check
-        if let Some(existing) = self
+        let existing_opt = self
             .payments
             .find_by_idempotency_key(idempotency_key)
-            .await?
-        {
-            return Ok(existing);
+            .await?;
+
+        if let Some(ref existing) = existing_opt {
+            if existing.status != crate::domain::payment::PaymentStatus::Pending {
+                return Ok(existing.clone());
+            }
         }
 
         let req_sats = (amount_msat / 1000) as i64;
 
-        // 2. Reserve funds — post ledger debit BEFORE Lightning call.
-        //    This is the atomic balance guard: if balance is insufficient the
-        //    ledger layer rejects the entry.  Concurrent requests are serialized
-        //    by the ledger's own idempotent post_transaction.
-        let reservation = if let Some(ledger) = &self.ledger {
-            let accounts = ledger
-                .list_accounts()
-                .await
-                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
-            let user_code = format!("2000-{}", user_id);
-            let liab_acc = accounts
-                .iter()
-                .find(|a| a.code == user_code)
-                .ok_or_else(|| PaymentServiceError::Conflict(format!(
-                    "no liability account found for user {user_id}; create account {user_code} first",
-                )))?;
-            let liq_acc = accounts.iter().find(|a| a.code == "1000").ok_or_else(|| {
-                PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
-            })?;
-
-            // Post the debit entry with an atomic balance check (FOR UPDATE row lock in DB transaction)
-            let reserve_idem = Uuid::new_v5(&idempotency_key, b"outbound_reserve");
-            let lines = vec![
-                (liab_acc.id, EntryDirection::Debit, Money::new(req_sats)),
-                (liq_acc.id, EntryDirection::Credit, Money::new(req_sats)),
-            ];
-            ledger
-                .post_transaction_with_balance_check(
-                    reserve_idem,
-                    format!("Reserve for outbound payment {}", idempotency_key),
-                    lines,
-                    liab_acc.id,
-                    req_sats,
-                )
-                .await
-                .map_err(|e| match e {
-                    havenpay_ledger::LedgerError::Repository(
-                        havenpay_ledger::repository::account_repo::LedgerRepositoryError::Conflict(msg),
-                    ) => PaymentServiceError::Conflict(msg),
-                    other => PaymentServiceError::Internal(other.into()),
+        // 2. Reserve funds — post ledger debit BEFORE Lightning call (only if not already created)
+        let reservation = if existing_opt.is_none() {
+            if let Some(ledger) = &self.ledger {
+                let accounts = ledger
+                    .list_accounts()
+                    .await
+                    .map_err(|e| PaymentServiceError::Internal(e.into()))?;
+                let user_code = format!("2000-{}", user_id);
+                let liab_acc = accounts
+                    .iter()
+                    .find(|a| a.code == user_code)
+                    .ok_or_else(|| PaymentServiceError::Conflict(format!(
+                        "no liability account found for user {user_id}; create account {user_code} first",
+                    )))?;
+                let liq_acc = accounts.iter().find(|a| a.code == "1000").ok_or_else(|| {
+                    PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
                 })?;
 
-            Some((liab_acc.id, liq_acc.id))
+                let reserve_idem = Uuid::new_v5(&idempotency_key, b"outbound_reserve");
+                let lines = vec![
+                    (liab_acc.id, EntryDirection::Debit, Money::new(req_sats)),
+                    (liq_acc.id, EntryDirection::Credit, Money::new(req_sats)),
+                ];
+                ledger
+                    .post_transaction_with_balance_check(
+                        reserve_idem,
+                        format!("Reserve for outbound payment {}", idempotency_key),
+                        lines,
+                        liab_acc.id,
+                        req_sats,
+                    )
+                    .await
+                    .map_err(|e| match e {
+                        havenpay_ledger::LedgerError::Repository(
+                            havenpay_ledger::repository::account_repo::LedgerRepositoryError::Conflict(msg),
+                        ) => PaymentServiceError::Conflict(msg),
+                        other => PaymentServiceError::Internal(other.into()),
+                    })?;
+
+                Some((liab_acc.id, liq_acc.id))
+            } else {
+                None
+            }
         } else {
             None
         };
 
-        // 3. Create pending payment record.
-        let payment_hash = format!("hash_{}", Uuid::new_v4());
-        let payment = Payment::new(user_id, payment_hash, amount_msat, idempotency_key);
-
-        if let Err(e) = self.payments.create(&payment).await {
-            match e {
-                PaymentRepositoryError::Conflict(
-                    _,
-                ) => {
-                    if let Some(existing) = self
-                        .payments
-                        .find_by_idempotency_key(idempotency_key)
-                        .await?
-                    {
-                        return Ok(existing);
+        // 3. Create pending payment record if not existing.
+        let payment = if let Some(existing) = existing_opt {
+            existing
+        } else {
+            let payment_hash = format!("hash_{}", Uuid::new_v4());
+            let p = Payment::new(user_id, payment_hash, amount_msat, idempotency_key);
+            if let Err(e) = self.payments.create(&p).await {
+                match e {
+                    PaymentRepositoryError::Conflict(_) => {
+                        if let Some(ex) = self.payments.find_by_idempotency_key(idempotency_key).await? {
+                            ex
+                        } else {
+                            return Err(e.into());
+                        }
                     }
+                    other => return Err(other.into()),
                 }
-                other => return Err(other.into()),
+            } else {
+                p
             }
-        }
+        };
 
         // 4. Execute via Lightning provider.
         match self.provider.pay_invoice(&bolt11).await {
