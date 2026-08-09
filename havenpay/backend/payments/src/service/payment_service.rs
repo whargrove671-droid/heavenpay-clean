@@ -372,8 +372,11 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::Mutex;
 
+    #[derive(Default)]
+    struct MockInvoiceRepository {
         invoices: Mutex<HashMap<String, Invoice>>,
     }
+
 
     #[async_trait]
     impl InvoiceRepository for MockInvoiceRepository {
