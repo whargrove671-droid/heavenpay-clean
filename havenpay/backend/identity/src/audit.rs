@@ -163,3 +163,97 @@ impl AuditRepository for PgAuditRepository {
             .collect())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    pub struct InMemoryAuditRepository {
+        pub records: Arc<Mutex<Vec<AuditRecord>>>,
+    }
+
+    #[async_trait]
+    impl AuditRepository for InMemoryAuditRepository {
+        async fn record(&self, entry: &AuditRecord) -> Result<(), RepositoryError> {
+            self.records.lock().unwrap().push(entry.clone());
+            Ok(())
+        }
+
+        async fn list(
+            &self,
+            limit: i64,
+            offset: i64,
+        ) -> Result<Vec<AuditRecord>, RepositoryError> {
+            let records = self.records.lock().unwrap();
+            let slice = records
+                .iter()
+                .skip(offset as usize)
+                .take(limit as usize)
+                .cloned()
+                .collect();
+            Ok(slice)
+        }
+    }
+
+    #[test]
+    fn test_audit_event_kind_as_str() {
+        assert_eq!(AuditEventKind::UserCreated.as_str(), "user_created");
+        assert_eq!(AuditEventKind::LoginSuccess.as_str(), "login_success");
+        assert_eq!(AuditEventKind::LoginFailure.as_str(), "login_failure");
+        assert_eq!(AuditEventKind::DeviceRegistered.as_str(), "device_registered");
+        assert_eq!(AuditEventKind::DeviceRevoked.as_str(), "device_revoked");
+        assert_eq!(AuditEventKind::SessionRevoked.as_str(), "session_revoked");
+        assert_eq!(AuditEventKind::PasswordChanged.as_str(), "password_changed");
+        assert_eq!(AuditEventKind::RoleChanged.as_str(), "role_changed");
+    }
+
+    #[test]
+    fn test_audit_record_new() {
+        let user_id = UserId::new();
+        let record = AuditRecord::new(
+            Some(user_id),
+            AuditEventKind::LoginSuccess,
+            Some("user:123".to_string()),
+            Some(serde_json::json!({"attempt": 1})),
+            Some("127.0.0.1".to_string()),
+        );
+
+        assert_eq!(record.actor_id, Some(user_id));
+        assert_eq!(record.action, "login_success");
+        assert_eq!(record.resource, Some("user:123".to_string()));
+        assert_eq!(record.ip_address, Some("127.0.0.1".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_in_memory_audit_repo_workflow() {
+        let repo = InMemoryAuditRepository::default();
+
+        let rec1 = AuditRecord::new(
+            Some(UserId::new()),
+            AuditEventKind::UserCreated,
+            None,
+            None,
+            None,
+        );
+        let rec2 = AuditRecord::new(
+            Some(UserId::new()),
+            AuditEventKind::LoginSuccess,
+            None,
+            None,
+            None,
+        );
+
+        repo.record(&rec1).await.unwrap();
+        repo.record(&rec2).await.unwrap();
+
+        let list = repo.list(10, 0).await.unwrap();
+        assert_eq!(list.len(), 2);
+
+        let paged = repo.list(1, 1).await.unwrap();
+        assert_eq!(paged.len(), 1);
+        assert_eq!(paged[0].id, rec2.id);
+    }
+}
+

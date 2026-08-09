@@ -50,3 +50,48 @@ impl Default for PageRequest {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_page_request_default() {
+        let req = PageRequest::default();
+        assert_eq!(req.offset, 0);
+        assert_eq!(req.limit, 50);
+    }
+
+    #[test]
+    fn test_common_repository_error_display() {
+        assert_eq!(format!("{}", CommonRepositoryError::NotFound), "record not found");
+        assert_eq!(
+            format!("{}", CommonRepositoryError::Conflict("email exists".into())),
+            "unique constraint violation: email exists"
+        );
+        assert_eq!(
+            format!("{}", CommonRepositoryError::Database("connection timeout".into())),
+            "database error: connection timeout"
+        );
+        assert_eq!(
+            format!("{}", CommonRepositoryError::Serialization("invalid json".into())),
+            "serialisation error: invalid json"
+        );
+        assert_eq!(
+            format!("{}", CommonRepositoryError::InvalidState("account frozen".into())),
+            "invalid domain state: account frozen"
+        );
+    }
+
+    #[test]
+    fn test_from_sqlx_error() {
+        let not_found = sqlx::Error::RowNotFound;
+        let err: CommonRepositoryError = not_found.into();
+        assert!(matches!(err, CommonRepositoryError::NotFound));
+
+        let pool_closed = sqlx::Error::PoolClosed;
+        let err_db: CommonRepositoryError = pool_closed.into();
+        assert!(matches!(err_db, CommonRepositoryError::Database(_)));
+    }
+}
+
