@@ -173,11 +173,9 @@ mod tests {
             amount_msat: u64,
         ) -> Result<Option<PolicyRule>, TreasuryRepositoryError> {
             let store = self.policies.lock().unwrap();
-            Ok(store
-                .iter()
-                .find(|p| p.min_amount_msat <= amount_msat && amount_msat <= p.max_amount_msat)
-                .cloned())
+            Ok(store.iter().find(|p| p.matches(amount_msat)).cloned())
         }
+
     }
 
     #[derive(Default)]

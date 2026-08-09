@@ -366,8 +366,12 @@ impl PaymentService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[derive(Default)]
-    struct MockInvoiceRepository {
+    use async_trait::async_trait;
+    use crate::domain::payment::{PaymentId, PaymentStatus};
+    use crate::provider::MockLightningProvider;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
         invoices: Mutex<HashMap<String, Invoice>>,
     }
 
