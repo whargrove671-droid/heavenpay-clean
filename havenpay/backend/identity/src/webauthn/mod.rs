@@ -253,6 +253,35 @@ mod tests {
 
 
     #[test]
+    fn test_finish_registration_invalid_response_json() {
+        let manager = WebAuthnManager::new(&test_config()).unwrap();
+        let (_, state_json) = manager
+            .begin_registration(UserId::new(), "test@example.com")
+            .unwrap();
+
+        let res = manager.finish_registration(&state_json, "invalid response json");
+        assert!(matches!(res, Err(WebAuthnError::RegistrationFailed(_))));
+    }
+
+    #[test]
+    fn test_stored_credential_serde() {
+        let cred = StoredCredential {
+            id: Uuid::new_v4(),
+            user_id: UserId::new(),
+            credential_id: "cred_123_abc".to_string(),
+            passkey_json: "{}".to_string(),
+            created_at: chrono::Utc::now(),
+            last_used_at: Some(chrono::Utc::now()),
+        };
+
+        let json = serde_json::to_string(&cred).unwrap();
+        assert!(json.contains("cred_123_abc"));
+
+        let deserialized: StoredCredential = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized.credential_id, "cred_123_abc");
+    }
+
+    #[test]
     fn test_webauthn_error_display() {
         assert_eq!(
             format!("{}", WebAuthnError::ChallengeNotFound),
@@ -266,6 +295,11 @@ mod tests {
             format!("{}", WebAuthnError::AuthenticationFailed("user cancelled".into())),
             "authentication failed: user cancelled"
         );
+        assert_eq!(
+            format!("{}", WebAuthnError::Serialisation("json syntax".into())),
+            "serialisation error: json syntax"
+        );
     }
 }
+
 

@@ -500,7 +500,30 @@ mod tests {
             format!("{}", PaymentServiceError::Conflict("duplicate hash".to_string())),
             "conflict: duplicate hash"
         );
+        assert_eq!(
+            format!("{}", PaymentServiceError::InvalidInvoice("expired".to_string())),
+            "invalid invoice: expired"
+        );
+        assert_eq!(
+            format!("{}", PaymentServiceError::Ledger("balance too low".to_string())),
+            "ledger error: balance too low"
+        );
     }
+
+    #[tokio::test]
+    async fn test_get_invoice_not_found() {
+        let (service, _, _) = build_service();
+        let res = service.get_invoice("nonexistent_hash").await;
+        assert!(matches!(res, Err(PaymentServiceError::NotFound)));
+    }
+
+    #[tokio::test]
+    async fn test_process_settlement_not_found() {
+        let (service, _, _) = build_service();
+        let res = service.process_settlement("nonexistent_hash").await;
+        assert!(matches!(res, Err(PaymentServiceError::NotFound)));
+    }
+
 
     #[tokio::test]
     async fn test_create_and_get_deposit_invoice() {
