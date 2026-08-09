@@ -60,3 +60,33 @@ pub async fn security_headers_middleware(request: Request<Body>, next: Next) -> 
 
     response
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::{HeaderValue, Request, StatusCode};
+
+    #[tokio::test]
+    async fn test_security_headers_middleware() {
+        let app = axum::Router::new()
+            .route("/test", axum::routing::get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn(security_headers_middleware));
+
+        let req = Request::builder()
+            .uri("/test")
+            .header("x-forwarded-proto", "https")
+            .body(Body::empty())
+            .unwrap();
+
+        let resp = tower::ServiceExt::oneshot(app, req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+
+        let headers = resp.headers();
+        assert_eq!(headers.get("x-frame-options").unwrap(), "DENY");
+        assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
+        assert!(headers.contains_key("strict-transport-security"));
+        assert!(headers.contains_key("content-security-policy"));
+        assert!(headers.contains_key("permissions-policy"));
+    }
+}
+
