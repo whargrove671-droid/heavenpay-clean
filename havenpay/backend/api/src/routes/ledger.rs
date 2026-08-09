@@ -75,7 +75,7 @@ async fn list_accounts(
         .ledger_service()?
         .list_accounts()
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     if current_user.roles.contains(&havenpay_identity::domain::role::Role::Admin) {
         Ok(Json(accounts))
@@ -107,7 +107,7 @@ async fn create_account(
         .ledger_service()?
         .create_account(body.code, body.name, account_type, body.currency)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok((StatusCode::CREATED, Json(account)))
 }
@@ -135,7 +135,7 @@ async fn post_journal_entry(
         .ledger_service()?
         .post_transaction(body.idempotency_key, body.description, parsed_lines)
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok((StatusCode::CREATED, Json(entry)))
 }
@@ -153,7 +153,7 @@ async fn get_account_balance(
 
     // Enforce authorization for non-admin users
     if !current_user.roles.contains(&havenpay_identity::domain::role::Role::Admin) {
-        let accounts = ledger.list_accounts().await.map_err(|e| ApiError::internal(e))?;
+        let accounts = ledger.list_accounts().await.map_err(ApiError::internal)?;
         let target_account = accounts.iter().find(|a| a.id.0 == uuid);
 
         if let Some(acc) = target_account {
@@ -175,7 +175,7 @@ async fn get_account_balance(
     let balance = ledger
         .get_account_balance(AccountId(uuid))
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(BalanceResponse {
         account_id: account_id_str,
@@ -191,7 +191,7 @@ async fn run_reconciliation(
         .ledger_service()?
         .run_reconciliation()
         .await
-        .map_err(|e| ApiError::internal(e))?;
+        .map_err(ApiError::internal)?;
 
     Ok(Json(report))
 }
