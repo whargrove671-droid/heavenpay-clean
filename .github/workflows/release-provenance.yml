@@ -41,7 +41,7 @@ jobs:
       - name: Install Cosign (Sigstore)
         uses: sigstore/cosign-installer@v3.5.0
 
-      - name: Layer 1: Copyright Header Compliance Gate
+      - name: 'Layer 1: Copyright Header Compliance Gate'
         run: bash scripts/check-copyright-headers.sh --check
 
       - name: Build HavenPay Release Binaries
@@ -51,16 +51,16 @@ jobs:
           cargo build --release --all-targets
           cp target/release/havenpay-api ../release-artifacts/havenpay-api-linux-amd64 || true
 
-      - name: Layer 4: Generate Software Bill of Materials (SBOM)
+      - name: 'Layer 4: Generate Software Bill of Materials (SBOM)'
         run: bash scripts/generate-sbom.sh release-artifacts
 
-      - name: Layer 5: Create Build Provenance Manifest
+      - name: 'Layer 5: Create Build Provenance Manifest'
         run: bash scripts/generate-provenance.sh "${{ github.ref_name }}" release-artifacts
 
-      - name: Layer 3: Sign Release Artifacts & Provenance Record
+      - name: 'Layer 3: Sign Release Artifacts & Provenance Record'
         run: bash scripts/sign-release.sh release-artifacts release-keys
 
-      - name: Layer 6: Execute Self-Verification Engine
+      - name: 'Layer 6: Execute Self-Verification Engine'
         run: bash scripts/verify-release-provenance.sh release-artifacts release-artifacts/havenpay-release-public-key.pem
 
       - name: Upload Provenance & Release Assets to GitHub Release
