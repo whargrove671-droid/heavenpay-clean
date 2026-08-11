@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Journal entry and entry lines for double-entry transactions.
 
 use serde::{Deserialize, Serialize};

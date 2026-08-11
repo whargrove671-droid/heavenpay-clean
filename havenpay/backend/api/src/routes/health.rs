@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Health, readiness, liveness, and version endpoints.
 //!
 //! | Endpoint   | Purpose                                        | Consumer        |
@@ -8,13 +10,7 @@
 //! | `/live`    | Liveness (process is running)                   | Kubernetes      |
 //! | `/version` | Build metadata                                  | Ops / debugging |
 
-use axum::{
-    extract::State,
-    http::StatusCode,
-    response::IntoResponse,
-    routing::get,
-    Json, Router,
-};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde::Serialize;
 
 use crate::app_state::AppState;

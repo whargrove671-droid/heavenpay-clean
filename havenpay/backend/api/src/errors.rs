@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Standardised API error responses.
 //!
 //! All errors returned by the API are formatted as:
@@ -67,6 +69,7 @@ impl ApiError {
     }
 
     /// Convenience: 404 Not Found.
+    #[allow(dead_code)]
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::client(ErrorCode::NotFound, message)
     }

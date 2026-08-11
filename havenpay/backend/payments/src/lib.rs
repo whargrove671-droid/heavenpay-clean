@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! HavenPay Lightning payment processing, invoice lifecycle, and settlement engine.
 
 pub mod domain;

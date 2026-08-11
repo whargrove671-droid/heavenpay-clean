@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Shared application state.
 //!
 //! `AppState` is constructed once at startup and shared (via `Arc`) with all
@@ -44,8 +46,9 @@ impl AppState {
             config.rate_limit.max_attempts,
             config.rate_limit.window_secs,
         ));
-        let idempotency: Arc<dyn havenpay_common::idempotency::IdempotencyRepository> =
-            Arc::new(havenpay_common::idempotency::PgIdempotencyRepository::new(db.clone()));
+        let idempotency: Arc<dyn havenpay_common::idempotency::IdempotencyRepository> = Arc::new(
+            havenpay_common::idempotency::PgIdempotencyRepository::new(db.clone()),
+        );
 
         Self {
             inner: Arc::new(AppStateInner {
@@ -77,6 +80,7 @@ impl AppState {
     }
 
     /// Returns a reference to the application configuration.
+    #[allow(dead_code)]
     pub fn config(&self) -> &AppConfig {
         &self.inner.config
     }
@@ -97,6 +101,7 @@ impl AppState {
     }
 
     /// Returns a reference to the ledger service.
+    #[allow(dead_code)]
     pub fn ledger(&self) -> &LedgerService {
         self.inner
             .ledger
@@ -105,13 +110,13 @@ impl AppState {
     }
 
     pub fn ledger_service(&self) -> Result<&LedgerService, crate::errors::ApiError> {
-        self.inner
-            .ledger
-            .as_ref()
-            .ok_or_else(|| crate::errors::ApiError::service_unavailable("ledger service unavailable".to_string()))
+        self.inner.ledger.as_ref().ok_or_else(|| {
+            crate::errors::ApiError::service_unavailable("ledger service unavailable".to_string())
+        })
     }
 
     /// Returns a reference to the payments service.
+    #[allow(dead_code)]
     pub fn payments(&self) -> &PaymentService {
         self.inner
             .payments
@@ -120,13 +125,13 @@ impl AppState {
     }
 
     pub fn payments_service(&self) -> Result<&PaymentService, crate::errors::ApiError> {
-        self.inner
-            .payments
-            .as_ref()
-            .ok_or_else(|| crate::errors::ApiError::service_unavailable("payments service unavailable".to_string()))
+        self.inner.payments.as_ref().ok_or_else(|| {
+            crate::errors::ApiError::service_unavailable("payments service unavailable".to_string())
+        })
     }
 
     /// Returns a reference to the treasury service.
+    #[allow(dead_code)]
     pub fn treasury(&self) -> &TreasuryService {
         self.inner
             .treasury
@@ -135,9 +140,8 @@ impl AppState {
     }
 
     pub fn treasury_service(&self) -> Result<&TreasuryService, crate::errors::ApiError> {
-        self.inner
-            .treasury
-            .as_ref()
-            .ok_or_else(|| crate::errors::ApiError::service_unavailable("treasury service unavailable".to_string()))
+        self.inner.treasury.as_ref().ok_or_else(|| {
+            crate::errors::ApiError::service_unavailable("treasury service unavailable".to_string())
+        })
     }
 }

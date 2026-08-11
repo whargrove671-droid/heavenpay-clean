@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! HavenPay treasury management, fee policy engine, multi-sig approvals, and compliance reporting.
 
 pub mod domain;

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React from 'react';
 import { Invoice, Payment, Account } from '../services/api';
 import { ArrowDownLeft, ArrowUpRight, ShieldCheck, Hash } from 'lucide-react';

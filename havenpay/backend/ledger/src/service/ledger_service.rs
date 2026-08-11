@@ -1,7 +1,9 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Primary ledger service — application boundary for accounting operations.
 
-use std::sync::Arc;
 use sqlx::PgPool;
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
@@ -78,12 +80,15 @@ impl LedgerService {
             Ok(account) => Ok(account),
             Err(_) => {
                 // Fallback to customer liability account ("2000")
-                self.accounts.find_by_code("2000").await.map_err(|e| match e {
-                    LedgerRepositoryError::NotFound => {
-                        LedgerError::AccountNotFound("2000".to_string())
-                    }
-                    other => LedgerError::Repository(other),
-                })
+                self.accounts
+                    .find_by_code("2000")
+                    .await
+                    .map_err(|e| match e {
+                        LedgerRepositoryError::NotFound => {
+                            LedgerError::AccountNotFound("2000".to_string())
+                        }
+                        other => LedgerError::Repository(other),
+                    })
             }
         }
     }
@@ -110,12 +115,15 @@ impl LedgerService {
 
         // 2. Validate all accounts exist
         for (account_id, _, _) in &lines {
-            self.accounts.find_by_id(*account_id).await.map_err(|e| match e {
-                LedgerRepositoryError::NotFound => {
-                    LedgerError::AccountNotFound(account_id.to_string())
-                }
-                other => LedgerError::Repository(other),
-            })?;
+            self.accounts
+                .find_by_id(*account_id)
+                .await
+                .map_err(|e| match e {
+                    LedgerRepositoryError::NotFound => {
+                        LedgerError::AccountNotFound(account_id.to_string())
+                    }
+                    other => LedgerError::Repository(other),
+                })?;
         }
 
         // 3. Create domain JournalEntry (enforces sum(debits) == sum(credits))
@@ -148,12 +156,15 @@ impl LedgerService {
         }
 
         for (account_id, _, _) in &lines {
-            self.accounts.find_by_id(*account_id).await.map_err(|e| match e {
-                LedgerRepositoryError::NotFound => {
-                    LedgerError::AccountNotFound(account_id.to_string())
-                }
-                other => LedgerError::Repository(other),
-            })?;
+            self.accounts
+                .find_by_id(*account_id)
+                .await
+                .map_err(|e| match e {
+                    LedgerRepositoryError::NotFound => {
+                        LedgerError::AccountNotFound(account_id.to_string())
+                    }
+                    other => LedgerError::Repository(other),
+                })?;
         }
 
         let entry = JournalEntry::create(idempotency_key, description, lines)
@@ -205,7 +216,10 @@ mod tests {
 
         async fn find_by_id(&self, id: AccountId) -> Result<Account, LedgerRepositoryError> {
             let store = self.accounts.lock().unwrap();
-            store.get(&id).cloned().ok_or(LedgerRepositoryError::NotFound)
+            store
+                .get(&id)
+                .cloned()
+                .ok_or(LedgerRepositoryError::NotFound)
         }
 
         async fn find_by_code(&self, code: &str) -> Result<Account, LedgerRepositoryError> {
@@ -256,7 +270,9 @@ mod tests {
         ) -> Result<(), LedgerRepositoryError> {
             let current = self.get_account_balance(checked_account_id).await?;
             if current.amount_minor < min_required_balance {
-                return Err(LedgerRepositoryError::Conflict("insufficient balance".to_string()));
+                return Err(LedgerRepositoryError::Conflict(
+                    "insufficient balance".to_string(),
+                ));
             }
             self.post_entry(entry).await
         }
@@ -280,7 +296,6 @@ mod tests {
             let store = self.entries.lock().unwrap();
             Ok(store.iter().find(|e| e.idempotency_key == key).cloned())
         }
-
 
         async fn get_account_balance(
             &self,
@@ -418,7 +433,11 @@ mod tests {
         ];
 
         let entry1 = service
-            .post_transaction(idempotency_key, "Initial deposit".to_string(), lines.clone())
+            .post_transaction(
+                idempotency_key,
+                "Initial deposit".to_string(),
+                lines.clone(),
+            )
             .await
             .unwrap();
 
@@ -498,5 +517,3 @@ mod tests {
         assert!(matches!(res, Err(LedgerError::Repository(_))));
     }
 }
-
-

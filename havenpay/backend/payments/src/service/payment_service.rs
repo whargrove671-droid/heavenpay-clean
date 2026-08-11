@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Primary payment service — invoice lifecycle, payment execution, and ledger posting.
 
 use std::sync::Arc;
@@ -224,7 +226,9 @@ impl PaymentService {
                         "no liability account found for user {user_id}; create account {user_code} first",
                     )))?;
                 let liq_acc = accounts.iter().find(|a| a.code == "1000").ok_or_else(|| {
-                    PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
+                    PaymentServiceError::Internal(anyhow::anyhow!(
+                        "liquidity account 1000 not found"
+                    ))
                 })?;
 
                 let reserve_idem = Uuid::new_v5(&idempotency_key, b"outbound_reserve");
@@ -265,7 +269,11 @@ impl PaymentService {
             if let Err(e) = self.payments.create(&p).await {
                 match e {
                     PaymentRepositoryError::Conflict(_) => {
-                        if let Some(ex) = self.payments.find_by_idempotency_key(idempotency_key).await? {
+                        if let Some(ex) = self
+                            .payments
+                            .find_by_idempotency_key(idempotency_key)
+                            .await?
+                        {
                             ex
                         } else {
                             return Err(e.into());
@@ -366,9 +374,9 @@ impl PaymentService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use async_trait::async_trait;
     use crate::domain::payment::{PaymentId, PaymentStatus};
     use crate::provider::MockLightningProvider;
+    use async_trait::async_trait;
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -377,13 +385,14 @@ mod tests {
         invoices: Mutex<HashMap<String, Invoice>>,
     }
 
-
     #[async_trait]
     impl InvoiceRepository for MockInvoiceRepository {
         async fn create(&self, invoice: &Invoice) -> Result<(), PaymentRepositoryError> {
             let mut store = self.invoices.lock().unwrap();
             if store.contains_key(&invoice.payment_hash) {
-                return Err(PaymentRepositoryError::Conflict("invoice hash exists".to_string()));
+                return Err(PaymentRepositoryError::Conflict(
+                    "invoice hash exists".to_string(),
+                ));
             }
             store.insert(invoice.payment_hash.clone(), invoice.clone());
             Ok(())
@@ -397,7 +406,10 @@ mod tests {
                 .ok_or(PaymentRepositoryError::NotFound)
         }
 
-        async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError> {
+        async fn list_for_user(
+            &self,
+            user_id: Uuid,
+        ) -> Result<Vec<Invoice>, PaymentRepositoryError> {
             let store = self.invoices.lock().unwrap();
             Ok(store
                 .values()
@@ -427,8 +439,13 @@ mod tests {
     impl PaymentRepository for MockPaymentRepository {
         async fn create(&self, payment: &Payment) -> Result<(), PaymentRepositoryError> {
             let mut store = self.payments.lock().unwrap();
-            if store.values().any(|p| p.idempotency_key == payment.idempotency_key) {
-                return Err(PaymentRepositoryError::Conflict("idempotency key exists".to_string()));
+            if store
+                .values()
+                .any(|p| p.idempotency_key == payment.idempotency_key)
+            {
+                return Err(PaymentRepositoryError::Conflict(
+                    "idempotency key exists".to_string(),
+                ));
             }
             store.insert(payment.id, payment.clone());
             Ok(())
@@ -442,8 +459,10 @@ mod tests {
             Ok(store.values().find(|p| p.idempotency_key == key).cloned())
         }
 
-
-        async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentRepositoryError> {
+        async fn list_for_user(
+            &self,
+            user_id: Uuid,
+        ) -> Result<Vec<Payment>, PaymentRepositoryError> {
             let store = self.payments.lock().unwrap();
             Ok(store
                 .values()
@@ -469,7 +488,11 @@ mod tests {
             }
         }
 
-        async fn mark_failed(&self, id: PaymentId, reason: &str) -> Result<(), PaymentRepositoryError> {
+        async fn mark_failed(
+            &self,
+            id: PaymentId,
+            reason: &str,
+        ) -> Result<(), PaymentRepositoryError> {
             let mut store = self.payments.lock().unwrap();
             if let Some(p) = store.get_mut(&id) {
                 p.status = PaymentStatus::Failed;
@@ -495,23 +518,36 @@ mod tests {
 
     #[test]
     fn test_payment_service_error_display() {
-        assert_eq!(format!("{}", PaymentServiceError::NotFound), "invoice not found");
         assert_eq!(
-            format!("{}", PaymentServiceError::Conflict("duplicate hash".to_string())),
+            format!("{}", PaymentServiceError::NotFound),
+            "invoice not found"
+        );
+        assert_eq!(
+            format!(
+                "{}",
+                PaymentServiceError::Conflict("duplicate hash".to_string())
+            ),
             "conflict: duplicate hash"
         );
         assert_eq!(
-            format!("{}", PaymentServiceError::Internal(anyhow::anyhow!("db error"))),
+            format!(
+                "{}",
+                PaymentServiceError::Internal(anyhow::anyhow!("db error"))
+            ),
             "internal error: db error"
         );
     }
-
 
     #[tokio::test]
     async fn test_get_invoice_not_found() {
         let (service, _, _) = build_service();
         let res = service.get_invoice("nonexistent_hash").await;
-        assert!(matches!(res, Err(PaymentServiceError::Repository(PaymentRepositoryError::NotFound))));
+        assert!(matches!(
+            res,
+            Err(PaymentServiceError::Repository(
+                PaymentRepositoryError::NotFound
+            ))
+        ));
     }
 
     #[tokio::test]
@@ -520,8 +556,6 @@ mod tests {
         let res = service.process_settlement("nonexistent_hash").await;
         assert!(res.is_ok());
     }
-
-
 
     #[tokio::test]
     async fn test_create_and_get_deposit_invoice() {
@@ -565,7 +599,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_send_payment_happy_path() {
-        let (service, _, payments) = build_service();
+        let (service, _, _payments) = build_service();
         let user_id = Uuid::new_v4();
         let idem_key = Uuid::new_v4();
 
@@ -590,4 +624,3 @@ mod tests {
         assert_eq!(replayed.id, pay.id);
     }
 }
-

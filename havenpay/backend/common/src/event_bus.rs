@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Event bus port (trait) and Tokio broadcast in-memory implementation.
 
 use crate::events::DomainEvent;
@@ -96,8 +98,12 @@ mod tests {
 
         match (received1, received2) {
             (
-                DomainEvent::UserRegistered { display_name: e1, .. },
-                DomainEvent::UserRegistered { display_name: e2, .. },
+                DomainEvent::UserRegistered {
+                    display_name: e1, ..
+                },
+                DomainEvent::UserRegistered {
+                    display_name: e2, ..
+                },
             ) => {
                 assert_eq!(e1, Some("user1@example.com".to_string()));
                 assert_eq!(e2, Some("user1@example.com".to_string()));
@@ -105,7 +111,6 @@ mod tests {
             _ => panic!("unexpected event variant"),
         }
     }
-
 
     #[test]
     fn test_event_bus_error_display() {
@@ -115,4 +120,3 @@ mod tests {
         assert_eq!(format!("{err2}"), "subscription error: lagged behind");
     }
 }
-

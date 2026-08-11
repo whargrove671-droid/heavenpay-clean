@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Multi-signature admin approval workflow domain model & state machine.
 
 use serde::{Deserialize, Serialize};
@@ -97,4 +99,3 @@ mod tests {
         assert_eq!(req.status, ApprovalStatus::Pending);
     }
 }
-

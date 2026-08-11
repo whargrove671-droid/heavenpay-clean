@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Session domain type.
 //!
 //! A `Session` represents a server-side authenticated session. Sessions are

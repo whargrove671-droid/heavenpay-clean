@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Transactional Outbox Pattern.
 //!
 //! Provides the `OutboxEvent` struct and `OutboxRepository` trait for writing
@@ -34,6 +36,7 @@ impl OutboxStatus {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match s {
             "published" => Self::Published,
@@ -344,7 +347,10 @@ mod tests {
         assert_eq!(OutboxStatus::from_str("pending"), OutboxStatus::Pending);
         assert_eq!(OutboxStatus::from_str("published"), OutboxStatus::Published);
         assert_eq!(OutboxStatus::from_str("failed"), OutboxStatus::Failed);
-        assert_eq!(OutboxStatus::from_str("dead_letter"), OutboxStatus::DeadLetter);
+        assert_eq!(
+            OutboxStatus::from_str("dead_letter"),
+            OutboxStatus::DeadLetter
+        );
         assert_eq!(OutboxStatus::from_str("unknown"), OutboxStatus::Pending);
     }
 
@@ -420,5 +426,3 @@ mod tests {
         assert_eq!(pending_final.len(), 0);
     }
 }
-
-

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Identity service — orchestrates domain rules, repositories, and WebAuthn ceremonies.
 //!
 //! This is the primary entry point for the identity domain. HTTP handlers
@@ -99,7 +101,10 @@ impl IdentityService {
         self.credentials.as_ref()
     }
 
-    pub fn with_challenges(mut self, challenges: Arc<dyn crate::repository::ChallengeRepository>) -> Self {
+    pub fn with_challenges(
+        mut self,
+        challenges: Arc<dyn crate::repository::ChallengeRepository>,
+    ) -> Self {
         self.challenges = Some(challenges);
         self
     }
@@ -122,7 +127,8 @@ impl IdentityService {
         ip_address: Option<String>,
     ) {
         if let Some(audit) = &self.audit {
-            let record = crate::audit::AuditRecord::new(actor_id, event, resource, details, ip_address);
+            let record =
+                crate::audit::AuditRecord::new(actor_id, event, resource, details, ip_address);
             if let Err(e) = audit.record(&record).await {
                 tracing::error!(error = %e, "failed to record audit log");
             }
@@ -206,18 +212,25 @@ impl IdentityService {
         }
 
         let resolved_state = if let Some(challenges) = &self.challenges {
-            challenges.consume_latest_by_user(user_id.0, "registration").await.map_err(|e| match e {
-                crate::repository::user_repo::RepositoryError::NotFound => {
-                    IdentityError::Conflict("registration challenge expired or invalid".to_string())
-                }
-                other => IdentityError::Internal(other.into()),
-            })?
+            challenges
+                .consume_latest_by_user(user_id.0, "registration")
+                .await
+                .map_err(|e| match e {
+                    crate::repository::user_repo::RepositoryError::NotFound => {
+                        IdentityError::Conflict(
+                            "registration challenge expired or invalid".to_string(),
+                        )
+                    }
+                    other => IdentityError::Internal(other.into()),
+                })?
         } else {
             state_json.to_string()
         };
 
         // Verify the attestation and get the stored passkey.
-        let passkey_json = self.webauthn.finish_registration(&resolved_state, response_json)?;
+        let passkey_json = self
+            .webauthn
+            .finish_registration(&resolved_state, response_json)?;
 
         let passkey: Passkey = serde_json::from_str(&passkey_json)
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
@@ -304,6 +317,7 @@ impl IdentityService {
     }
 
     /// **Step 2**: Verify the assertion and create a new session.
+    #[allow(clippy::too_many_arguments)]
     pub async fn finish_authentication(
         &self,
         user_id: UserId,
@@ -315,24 +329,33 @@ impl IdentityService {
         user_agent: Option<String>,
     ) -> Result<FinishAuthenticationResult, IdentityError> {
         let resolved_state = if let Some(challenges) = &self.challenges {
-            challenges.consume_latest_by_user(user_id.0, "authentication").await.map_err(|e| match e {
-                crate::repository::user_repo::RepositoryError::NotFound => {
-                    IdentityError::Conflict("authentication challenge expired or invalid".to_string())
-                }
-                other => IdentityError::Internal(other.into()),
-            })?
+            challenges
+                .consume_latest_by_user(user_id.0, "authentication")
+                .await
+                .map_err(|e| match e {
+                    crate::repository::user_repo::RepositoryError::NotFound => {
+                        IdentityError::Conflict(
+                            "authentication challenge expired or invalid".to_string(),
+                        )
+                    }
+                    other => IdentityError::Internal(other.into()),
+                })?
         } else {
             state_json.to_string()
         };
 
         // Verify the assertion and get the updated passkey (incremented sign count).
-        let updated_passkey_json =
-            self.webauthn
-                .finish_authentication(&resolved_state, response_json, stored_passkey.clone())?;
+        let updated_passkey_json = self.webauthn.finish_authentication(
+            &resolved_state,
+            response_json,
+            stored_passkey.clone(),
+        )?;
 
         if let Some(creds) = &self.credentials {
             let cred_id = hex::encode(stored_passkey.cred_id().as_ref());
-            creds.update_passkey(&cred_id, &updated_passkey_json).await?;
+            creds
+                .update_passkey(&cred_id, &updated_passkey_json)
+                .await?;
         }
 
         tracing::info!(user_id = %user_id, "passkey sign count updated cleanly");
@@ -549,7 +572,11 @@ mod tests {
             store.get(&id).cloned().ok_or(RepositoryError::NotFound)
         }
 
-        async fn update_status(&self, id: UserId, status: UserStatus) -> Result<(), RepositoryError> {
+        async fn update_status(
+            &self,
+            id: UserId,
+            status: UserStatus,
+        ) -> Result<(), RepositoryError> {
             let mut store = self.users.lock().unwrap();
             if let Some(user) = store.get_mut(&id) {
                 user.status = status;
@@ -568,7 +595,10 @@ mod tests {
     #[async_trait]
     impl DeviceRepository for MockDeviceRepository {
         async fn create(&self, device: &Device) -> Result<(), RepositoryError> {
-            self.devices.lock().unwrap().insert(device.id, device.clone());
+            self.devices
+                .lock()
+                .unwrap()
+                .insert(device.id, device.clone());
             Ok(())
         }
 
@@ -682,7 +712,6 @@ mod tests {
         }
     }
 
-
     fn test_webauthn() -> Arc<WebAuthnManager> {
         let config = WebAuthnConfig {
             rp_id: "localhost".to_string(),
@@ -701,7 +730,12 @@ mod tests {
         let users = Arc::new(MockUserRepository::default());
         let devices = Arc::new(MockDeviceRepository::default());
         let sessions = Arc::new(MockSessionRepository::default());
-        let service = IdentityService::new(users.clone(), devices.clone(), sessions.clone(), test_webauthn());
+        let service = IdentityService::new(
+            users.clone(),
+            devices.clone(),
+            sessions.clone(),
+            test_webauthn(),
+        );
         (service, users, devices, sessions)
     }
 
@@ -713,7 +747,10 @@ mod tests {
         let err2: IdentityError = RepositoryError::Conflict("duplicate email".to_string()).into();
         assert_eq!(format!("{err2}"), "conflict: duplicate email");
 
-        assert_eq!(format!("{}", IdentityError::UserNotActive), "user is not active");
+        assert_eq!(
+            format!("{}", IdentityError::UserNotActive),
+            "user is not active"
+        );
         assert_eq!(
             format!("{}", IdentityError::InvalidSession),
             "session is invalid or expired"
@@ -746,7 +783,10 @@ mod tests {
         let (service, users, _, _) = build_service();
         let user = User::new(Some("Active User".to_string()));
         users.create(&user).await.unwrap();
-        users.update_status(user.id, UserStatus::Active).await.unwrap();
+        users
+            .update_status(user.id, UserStatus::Active)
+            .await
+            .unwrap();
 
         let device_id = DeviceId::new();
         let res = service
@@ -771,7 +811,10 @@ mod tests {
         let (service, users, _, _) = build_service();
         let user = User::new(Some("Active User".to_string()));
         users.create(&user).await.unwrap();
-        users.update_status(user.id, UserStatus::Active).await.unwrap();
+        users
+            .update_status(user.id, UserStatus::Active)
+            .await
+            .unwrap();
 
         let res = service.begin_authentication(user.id, vec![]).await.unwrap();
         assert!(res.options_json.contains("publicKey"));
@@ -782,7 +825,10 @@ mod tests {
         let (service, users, _, sessions) = build_service();
         let user = User::new(Some("Carol".to_string()));
         users.create(&user).await.unwrap();
-        users.update_status(user.id, UserStatus::Active).await.unwrap();
+        users
+            .update_status(user.id, UserStatus::Active)
+            .await
+            .unwrap();
 
         let (raw_token, token_hash) = generate_token();
         let session = Session::new(
@@ -834,7 +880,6 @@ mod tests {
         assert_eq!(updated.status, crate::domain::device::DeviceStatus::Revoked);
     }
 
-
     #[tokio::test]
     async fn test_list_audit_logs_without_audit_repo() {
         let (service, _, _, _) = build_service();
@@ -842,4 +887,3 @@ mod tests {
         assert!(logs.is_empty());
     }
 }
-

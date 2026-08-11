@@ -1,3 +1,5 @@
+-- Copyright (c) 2026 HavenPay Technologies Limited
+
 -- HavenPay Accounting Ledger Schema — Phase 3
 -- Migration: 20260807000004_ledger_schema
 
@@ -47,4 +49,3 @@ INSERT INTO accounts (code, name, type, currency) VALUES
     ('4000', 'Platform Fee Revenue 1%', 'revenue', 'SAT'),
     ('5000', 'Network Routing Fees', 'expense', 'SAT')
 ON CONFLICT (code) DO NOTHING;
-

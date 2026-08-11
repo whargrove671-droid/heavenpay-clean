@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! HavenPay double-entry accounting ledger crate.
 
 pub mod domain;

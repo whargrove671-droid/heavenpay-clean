@@ -45,3 +45,8 @@ build/
 coverage/
 *.lcov
 tarpaulin-report.html
+
+# Security & Provenance Keys
+release-keys/
+*.pem
+

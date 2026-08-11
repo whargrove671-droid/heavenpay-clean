@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 HavenPay Technologies Limited
 # =============================================================================
 # HavenPay — Database Initialisation Script
 # =============================================================================

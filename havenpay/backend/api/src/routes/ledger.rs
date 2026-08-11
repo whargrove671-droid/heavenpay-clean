@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Ledger HTTP routes — chart of accounts, journal entries, balance projections, reconciliation.
 
 use axum::{
@@ -12,11 +14,12 @@ use uuid::Uuid;
 use crate::{
     app_state::AppState,
     errors::ApiError,
-    middleware::{auth::{auth_middleware, CurrentUser}, rbac::RequireAdmin},
+    middleware::{
+        auth::{auth_middleware, CurrentUser},
+        rbac::RequireAdmin,
+    },
 };
-use havenpay_ledger::{
-    Account, AccountId, AccountType, EntryDirection, JournalEntry, Money,
-};
+use havenpay_ledger::{Account, AccountId, AccountType, EntryDirection, JournalEntry, Money};
 
 /// Build the ledger router.
 pub fn router() -> Router<AppState> {
@@ -24,7 +27,9 @@ pub fn router() -> Router<AppState> {
         .route("/v1/ledger/accounts", post(create_account))
         .route("/v1/ledger/entries", post(post_journal_entry))
         .route("/v1/ledger/reconcile", get(run_reconciliation))
-        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::idempotency::idempotency_middleware,
+        ));
 
     let user_routes = Router::new()
         .route("/v1/ledger/accounts", get(list_accounts))
@@ -77,7 +82,10 @@ async fn list_accounts(
         .await
         .map_err(ApiError::internal)?;
 
-    if current_user.roles.contains(&havenpay_identity::domain::role::Role::Admin) {
+    if current_user
+        .roles
+        .contains(&havenpay_identity::domain::role::Role::Admin)
+    {
         Ok(Json(accounts))
     } else {
         let user_code = format!("2000-{}", current_user.user_id.0);
@@ -100,7 +108,11 @@ async fn create_account(
         "equity" => AccountType::Equity,
         "revenue" => AccountType::Revenue,
         "expense" => AccountType::Expense,
-        other => return Err(ApiError::invalid_request(format!("invalid account_type: {other}"))),
+        other => {
+            return Err(ApiError::invalid_request(format!(
+                "invalid account_type: {other}"
+            )))
+        }
     };
 
     let account = state
@@ -122,7 +134,11 @@ async fn post_journal_entry(
         let direction = match line.direction.as_str() {
             "debit" => EntryDirection::Debit,
             "credit" => EntryDirection::Credit,
-            other => return Err(ApiError::invalid_request(format!("invalid line direction: {other}"))),
+            other => {
+                return Err(ApiError::invalid_request(format!(
+                    "invalid line direction: {other}"
+                )))
+            }
         };
         parsed_lines.push((
             AccountId(line.account_id),
@@ -152,7 +168,10 @@ async fn get_account_balance(
     let ledger = state.ledger_service()?;
 
     // Enforce authorization for non-admin users
-    if !current_user.roles.contains(&havenpay_identity::domain::role::Role::Admin) {
+    if !current_user
+        .roles
+        .contains(&havenpay_identity::domain::role::Role::Admin)
+    {
         let accounts = ledger.list_accounts().await.map_err(ApiError::internal)?;
         let target_account = accounts.iter().find(|a| a.id.0 == uuid);
 

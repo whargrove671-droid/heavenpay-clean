@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React, { useState } from 'react';
 import { X, Send, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { sendPayment, Payment } from '../services/api';

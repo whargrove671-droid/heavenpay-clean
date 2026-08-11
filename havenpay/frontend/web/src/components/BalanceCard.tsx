@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React from 'react';
 import { ArrowDownLeft, ArrowUpRight, Wallet, Shield, RefreshCw } from 'lucide-react';
 

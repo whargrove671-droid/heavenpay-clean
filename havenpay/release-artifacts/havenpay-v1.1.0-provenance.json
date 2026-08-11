@@ -1,0 +1,33 @@
+{
+  "$schema": "https://havenpay.org/schemas/provenance-v1.json",
+  "publisher": "HavenPay Technologies Limited",
+  "release_version": "v1.1.0",
+  "release_date": "2026-08-11T02:50:48Z",
+  "git": {
+    "commit": "9d1915e169c3f750996047c777db39bab1b27d5c",
+    "tag": "9d1915e",
+    "branch": "main"
+  },
+  "source": {
+    "hash_type": "SHA-256",
+    "hash": "42d19fb202d18c1f8aabbe70a90314d029b825e1876b21b6109086e17d7a9e49"
+  },
+  "build_environment": {
+    "target_triple": "x86_64-pc-windows-msvc",
+    "rustc_version": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "node_version": "v24.14.1"
+  },
+  "sbom": {
+    "spdx_file": "havenpay-sbom.spdx.json",
+    "sha256": "35181d4d7e0ee562fd1224ecbf553e31737883a50e91a5779aa0663b16047ef5"
+  },
+  "artifacts": [],
+  "provenance_layers": {
+    "layer_1_copyright": true,
+    "layer_2_git_history": true,
+    "layer_3_release_signatures": true,
+    "layer_4_sbom": true,
+    "layer_5_build_provenance": true,
+    "layer_6_public_verification": true
+  }
+}

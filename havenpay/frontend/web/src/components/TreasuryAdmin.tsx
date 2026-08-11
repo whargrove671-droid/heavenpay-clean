@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React, { useState, useEffect } from 'react';
 import { PolicyRule, FinancialComplianceReport, fetchPolicies, fetchComplianceReport } from '../services/api';
 import { SlidersHorizontal, FileText, CheckCircle, AlertTriangle, ShieldCheck, Download } from 'lucide-react';

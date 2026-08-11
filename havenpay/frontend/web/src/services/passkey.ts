@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! WebAuthn Passkey ceremony handler connecting to HavenPay identity backend.
 
 export async function registerPasskey(username: string): Promise<{ success: boolean; message: string }> {

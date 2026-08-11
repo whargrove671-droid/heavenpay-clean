@@ -1,3 +1,5 @@
+-- Copyright (c) 2026 HavenPay Technologies Limited
+
 -- HavenPay Identity — Phase 2 Schema
 -- Migration: 20260807000002_identity_phase2
 --

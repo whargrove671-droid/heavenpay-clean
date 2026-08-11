@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Session authentication middleware.
 //!
 //! Extracts a bearer token from the `Authorization` header, validates it
@@ -50,7 +52,6 @@ pub async fn auth_middleware(
     mut request: Request<Body>,
     next: Next,
 ) -> Response {
-
     let token = match extract_bearer_token(&request) {
         Some(t) => t,
         None => return unauthorized("missing or invalid Authorization header"),
@@ -115,7 +116,7 @@ mod tests {
 
     #[test]
     fn test_extract_bearer_token() {
-        let mut req = Request::builder()
+        let req = Request::builder()
             .header(
                 axum::http::header::AUTHORIZATION,
                 HeaderValue::from_static("Bearer secret_token_123"),
@@ -147,4 +148,3 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     }
 }
-

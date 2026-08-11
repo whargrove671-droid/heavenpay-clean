@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! WebAuthn ceremony helpers.
 //!
 //! Wraps `webauthn-rs` to provide registration and authentication ceremonies
@@ -104,8 +106,8 @@ impl WebAuthnManager {
             )
             .map_err(WebAuthnError::Internal)?;
 
-        let options_json = serde_json::to_string(&ccr)
-            .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
+        let options_json =
+            serde_json::to_string(&ccr).map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
         let state_json = serde_json::to_string(&reg_state)
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
 
@@ -135,8 +137,7 @@ impl WebAuthnManager {
             .finish_passkey_registration(&reg_response, &reg_state)
             .map_err(|e| WebAuthnError::RegistrationFailed(e.to_string()))?;
 
-        serde_json::to_string(&passkey)
-            .map_err(|e| WebAuthnError::Serialisation(e.to_string()))
+        serde_json::to_string(&passkey).map_err(|e| WebAuthnError::Serialisation(e.to_string()))
     }
 
     // -------------------------------------------------------------------------
@@ -156,8 +157,8 @@ impl WebAuthnManager {
             .start_passkey_authentication(&credentials)
             .map_err(WebAuthnError::Internal)?;
 
-        let options_json = serde_json::to_string(&rcr)
-            .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
+        let options_json =
+            serde_json::to_string(&rcr).map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
         let state_json = serde_json::to_string(&auth_state)
             .map_err(|e| WebAuthnError::Serialisation(e.to_string()))?;
 
@@ -251,7 +252,6 @@ mod tests {
         assert!(matches!(res, Err(WebAuthnError::Serialisation(_))));
     }
 
-
     #[test]
     fn test_finish_registration_invalid_response_json() {
         let manager = WebAuthnManager::new(&test_config()).unwrap();
@@ -288,11 +288,17 @@ mod tests {
             "challenge expired or not found"
         );
         assert_eq!(
-            format!("{}", WebAuthnError::RegistrationFailed("invalid signature".into())),
+            format!(
+                "{}",
+                WebAuthnError::RegistrationFailed("invalid signature".into())
+            ),
             "registration failed: invalid signature"
         );
         assert_eq!(
-            format!("{}", WebAuthnError::AuthenticationFailed("user cancelled".into())),
+            format!(
+                "{}",
+                WebAuthnError::AuthenticationFailed("user cancelled".into())
+            ),
             "authentication failed: user cancelled"
         );
         assert_eq!(
@@ -301,5 +307,3 @@ mod tests {
         );
     }
 }
-
-

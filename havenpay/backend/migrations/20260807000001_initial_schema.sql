@@ -1,3 +1,5 @@
+-- Copyright (c) 2026 HavenPay Technologies Limited
+
 -- HavenPay Initial Schema
 -- Migration: 20260807000001_initial_schema
 --

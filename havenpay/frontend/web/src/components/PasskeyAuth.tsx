@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React, { useState } from 'react';
 import { Fingerprint, Zap, KeyRound, Shield, ArrowRight } from 'lucide-react';
 import { registerPasskey, authenticatePasskey } from '../services/passkey';

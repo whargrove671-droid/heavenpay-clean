@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Fee policy rules and approval threshold evaluation domain logic.
 
 use serde::{Deserialize, Serialize};

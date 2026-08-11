@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Primary treasury service — policy evaluation, multi-sig approvals, compliance reporting.
 
 use serde::{Deserialize, Serialize};
@@ -175,7 +177,6 @@ mod tests {
             let store = self.policies.lock().unwrap();
             Ok(store.iter().find(|p| p.matches(amount_msat)).cloned())
         }
-
     }
 
     #[derive(Default)]
@@ -199,7 +200,10 @@ mod tests {
             id: ApprovalRequestId,
         ) -> Result<ApprovalRequest, TreasuryRepositoryError> {
             let store = self.requests.lock().unwrap();
-            store.get(&id).cloned().ok_or(TreasuryRepositoryError::NotFound)
+            store
+                .get(&id)
+                .cloned()
+                .ok_or(TreasuryRepositoryError::NotFound)
         }
 
         async fn list_pending(&self) -> Result<Vec<ApprovalRequest>, TreasuryRepositoryError> {
@@ -222,8 +226,13 @@ mod tests {
                 .ok_or(TreasuryRepositoryError::NotFound)?;
 
             let mut sigs = self.signatures.lock().unwrap();
-            if sigs.iter().any(|(rid, aid)| *rid == request_id && *aid == admin_id) {
-                return Err(TreasuryRepositoryError::Conflict("duplicate signature".to_string()));
+            if sigs
+                .iter()
+                .any(|(rid, aid)| *rid == request_id && *aid == admin_id)
+            {
+                return Err(TreasuryRepositoryError::Conflict(
+                    "duplicate signature".to_string(),
+                ));
             }
 
             sigs.push((request_id, admin_id));
@@ -279,7 +288,6 @@ mod tests {
         assert!(unmatched.is_none());
     }
 
-
     #[tokio::test]
     async fn test_approval_workflow() {
         let (service, _, _) = build_service();
@@ -322,4 +330,3 @@ mod tests {
         assert_eq!(report.pending_approvals_count, 0);
     }
 }
-

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 HavenPay Technologies Limited
 # =========================================================================
 # HavenPay Automated Solvency & Health Verification Script
 # Validates API health endpoints, double-entry solvency zero-variance audit,

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Rate limiting middleware for authentication and sensitive routes.
 
 use std::{

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! OpenAPI 3.1 documentation definition and Swagger UI integration.
 
 use utoipa::OpenApi;

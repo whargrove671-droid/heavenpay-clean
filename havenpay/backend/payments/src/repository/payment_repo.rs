@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Outbound payment repository — port (trait) and Postgres adapter.
 
 use async_trait::async_trait;
@@ -23,11 +25,7 @@ pub trait PaymentRepository: Send + Sync {
         preimage: &str,
         fee_msat: u64,
     ) -> Result<(), PaymentRepositoryError>;
-    async fn mark_failed(
-        &self,
-        id: PaymentId,
-        reason: &str,
-    ) -> Result<(), PaymentRepositoryError>;
+    async fn mark_failed(&self, id: PaymentId, reason: &str) -> Result<(), PaymentRepositoryError>;
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentRepositoryError>;
 }
 
@@ -164,11 +162,7 @@ impl PaymentRepository for PgPaymentRepository {
         Ok(())
     }
 
-    async fn mark_failed(
-        &self,
-        id: PaymentId,
-        reason: &str,
-    ) -> Result<(), PaymentRepositoryError> {
+    async fn mark_failed(&self, id: PaymentId, reason: &str) -> Result<(), PaymentRepositoryError> {
         let rows = sqlx::query(
             r#"
             UPDATE payments

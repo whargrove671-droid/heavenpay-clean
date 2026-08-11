@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Account domain model for double-entry accounting ledger.
 
 use serde::{Deserialize, Serialize};
@@ -94,4 +96,3 @@ mod tests {
         assert_eq!(acc.currency, "SATS");
     }
 }
-

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Request/response logging middleware.
 //!
 //! Logs every request and its corresponding response as a structured JSON

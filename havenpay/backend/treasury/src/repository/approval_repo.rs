@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Multi-sig approval repository — port (trait) and Postgres adapter.
 
 use async_trait::async_trait;
@@ -5,7 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
-    domain::approval::{ApprovalRequest, ApprovalRequestId, ApprovalSignature, ApprovalStatus},
+    domain::approval::{ApprovalRequest, ApprovalRequestId, ApprovalStatus},
     repository::policy_repo::TreasuryRepositoryError,
 };
 

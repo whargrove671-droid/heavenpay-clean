@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Treasury HTTP routes — fee policies, multi-sig approvals, compliance reporting.
 
 use axum::{
@@ -26,7 +28,9 @@ pub fn router() -> Router<AppState> {
 
     let mutating_admin_routes = Router::new()
         .route("/v1/treasury/approvals/:id/approve", post(approve_request))
-        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::idempotency::idempotency_middleware,
+        ));
 
     let protected_admin = admin_routes
         .merge(mutating_admin_routes)
@@ -37,9 +41,7 @@ pub fn router() -> Router<AppState> {
 
 // Handlers
 
-async fn list_policies(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<PolicyRule>>, ApiError> {
+async fn list_policies(State(state): State<AppState>) -> Result<Json<Vec<PolicyRule>>, ApiError> {
     let policies = state
         .treasury_service()?
         .list_policies()

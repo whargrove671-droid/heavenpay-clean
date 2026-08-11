@@ -1,3 +1,5 @@
+-- Copyright (c) 2026 HavenPay Technologies Limited
+
 -- HavenPay Foundation Infrastructure — Phase 4
 -- Migration: 20260807000007_outbox_and_idempotency
 --

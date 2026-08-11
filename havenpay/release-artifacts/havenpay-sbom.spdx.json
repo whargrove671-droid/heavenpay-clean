@@ -1,0 +1,26 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "HavenPay Release SBOM",
+  "documentNamespace": "https://havenpay.org/spdx/havenpay-v1.1.0",
+  "creationInfo": {
+    "creators": [
+      "Organization: HavenPay Technologies Limited",
+      "Tool: HavenPay Provenance Generator v1.0.0"
+    ],
+    "created": "2026-08-11T02:50:46Z"
+  },
+  "packages": [
+    {
+      "name": "HavenPay Engine Workspace",
+      "SPDXID": "SPDXRef-Package-HavenPay",
+      "versionInfo": "1.1.0",
+      "downloadLocation": "git+https://github.com/havenpay/havenpay.git",
+      "filesAnalyzed": false,
+      "supplier": "Organization: HavenPay Technologies Limited",
+      "licenseConcluded": "AGPL-3.0-only",
+      "copyrightText": "Copyright (c) 2026 HavenPay Technologies Limited"
+    }
+  ]
+}

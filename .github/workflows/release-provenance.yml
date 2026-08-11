@@ -1,0 +1,73 @@
+# =============================================================================
+# Copyright (c) 2026 HavenPay Technologies Limited
+# HavenPay Release Provenance & Cryptographic Signing Workflow
+# Triggered on release tags (v*.*.*) or manual dispatch
+# =============================================================================
+
+name: Cryptographic Release Provenance
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Release version tag (e.g. v1.1.0)'
+        required: true
+        default: 'v1.1.0'
+
+permissions:
+  contents: write
+  id-token: write # Needed for Sigstore Cosign OIDC authentication
+
+jobs:
+  provenance:
+    name: Build, SBOM, Sign & Generate Provenance
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: havenpay
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Cosign (Sigstore)
+        uses: sigstore/cosign-installer@v3.5.0
+
+      - name: Layer 1: Copyright Header Compliance Gate
+        run: bash scripts/check-copyright-headers.sh --check
+
+      - name: Build HavenPay Release Binaries
+        run: |
+          mkdir -p release-artifacts
+          cd backend
+          cargo build --release --all-targets
+          cp target/release/havenpay-api ../release-artifacts/havenpay-api-linux-amd64 || true
+
+      - name: Layer 4: Generate Software Bill of Materials (SBOM)
+        run: bash scripts/generate-sbom.sh release-artifacts
+
+      - name: Layer 5: Create Build Provenance Manifest
+        run: bash scripts/generate-provenance.sh "${{ github.ref_name }}" release-artifacts
+
+      - name: Layer 3: Sign Release Artifacts & Provenance Record
+        run: bash scripts/sign-release.sh release-artifacts release-keys
+
+      - name: Layer 6: Execute Self-Verification Engine
+        run: bash scripts/verify-release-provenance.sh release-artifacts release-artifacts/havenpay-release-public-key.pem
+
+      - name: Upload Provenance & Release Assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            havenpay/release-artifacts/*
+          draft: false
+          prerelease: false

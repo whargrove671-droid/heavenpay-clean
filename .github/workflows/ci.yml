@@ -63,6 +63,10 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('havenpay/backend/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
+      # ---- Layer 1 Copyright Provenance Gate ----
+      - name: Copyright Notice Check
+        run: bash ../scripts/check-copyright-headers.sh --check
+
       # ---- Format ----
       - name: Check formatting
         run: cargo fmt --all -- --check

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Device repository — port (trait) and Postgres adapter.
 
 use async_trait::async_trait;

@@ -1,5 +1,7 @@
-use havenpay_ledger::{AccountId, EntryDirection, JournalEntry, Money};
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 use havenpay_ledger::projections::{BalanceProjectionStore, LedgerEvent};
+use havenpay_ledger::{AccountId, EntryDirection, JournalEntry, Money};
 use proptest::prelude::*;
 use uuid::Uuid;
 
@@ -368,4 +370,3 @@ proptest! {
         prop_assert_eq!(proj_x.entry_count, 1);
     }
 }
-

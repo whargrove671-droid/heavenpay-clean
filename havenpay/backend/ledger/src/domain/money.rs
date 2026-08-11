@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Money value object — minor-unit arithmetic (no floating-point rounding errors).
 
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Identity HTTP routes — WebAuthn registration and authentication.
 //!
 //! ## Endpoints
@@ -32,7 +34,6 @@
 use axum::{
     extract::{Extension, State},
     http::StatusCode,
-    response::IntoResponse,
     routing::{delete, get, post},
     Json, Router,
 };
@@ -43,9 +44,8 @@ use crate::{
     errors::ApiError,
     middleware::auth::{auth_middleware, CurrentUser},
 };
-use havenpay_identity::domain::session::SessionId;
-use havenpay_identity::domain::user::UserId;
 use havenpay_identity::domain::device::DeviceId;
+use havenpay_identity::domain::user::UserId;
 
 /// Build the identity router.
 pub fn router() -> Router<AppState> {
@@ -56,7 +56,9 @@ pub fn router() -> Router<AppState> {
         // Authentication ceremony
         .route("/v1/auth/authenticate/begin", post(authenticate_begin))
         .route("/v1/auth/authenticate/finish", post(authenticate_finish))
-        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware));
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::idempotency::idempotency_middleware,
+        ));
 
     let protected_routes = Router::new()
         // Session management
@@ -233,10 +235,15 @@ async fn authenticate_begin(
     let user_id = parse_uuid_user_id(&body.user_id)?;
 
     let passkeys = if let Some(creds_repo) = state.identity().credentials() {
-        let stored = creds_repo.find_by_user_id(user_id).await.unwrap_or_default();
+        let stored = creds_repo
+            .find_by_user_id(user_id)
+            .await
+            .unwrap_or_default();
         stored
             .into_iter()
-            .filter_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
+            .filter_map(|c| {
+                serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok()
+            })
             .collect()
     } else {
         vec![]
@@ -281,9 +288,10 @@ async fn authenticate_finish(
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
 
-    let creds_repo = state.identity().credentials().ok_or_else(|| {
-        ApiError::internal(anyhow::anyhow!("credential repository unavailable"))
-    })?;
+    let creds_repo = state
+        .identity()
+        .credentials()
+        .ok_or_else(|| ApiError::internal(anyhow::anyhow!("credential repository unavailable")))?;
 
     let stored_creds = creds_repo
         .find_by_user_id(user_id)

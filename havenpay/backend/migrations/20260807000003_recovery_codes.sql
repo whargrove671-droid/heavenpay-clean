@@ -1,3 +1,5 @@
+-- Copyright (c) 2026 HavenPay Technologies Limited
+
 -- HavenPay Recovery Codes Schema
 -- Migration: 20260807000003_recovery_codes
 

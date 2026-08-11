@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Account repository — port (trait) and Postgres adapter.
 
 use async_trait::async_trait;
@@ -51,7 +53,9 @@ impl TryFrom<AccountRow> for Account {
             "revenue" => AccountType::Revenue,
             "expense" => AccountType::Expense,
             other => {
-                return Err(LedgerRepositoryError::Database(format!("unknown account type: {other}")));
+                return Err(LedgerRepositoryError::Database(format!(
+                    "unknown account type: {other}"
+                )));
             }
         };
 

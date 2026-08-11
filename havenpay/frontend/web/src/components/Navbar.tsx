@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React from 'react';
 import { Zap, ShieldCheck, User, LogOut, LayoutDashboard, SlidersHorizontal } from 'lucide-react';
 import { UserProfile } from '../services/api';

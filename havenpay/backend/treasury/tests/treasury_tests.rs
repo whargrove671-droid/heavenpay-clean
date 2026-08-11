@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 use havenpay_treasury::{
     domain::{
         approval::{ApprovalRequest, ApprovalStatus},

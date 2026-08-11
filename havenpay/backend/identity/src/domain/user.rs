@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! User aggregate.
 //!
 //! A `User` represents a pseudonymous account on HavenPay. There is no
@@ -147,10 +149,7 @@ impl User {
 #[derive(Debug, thiserror::Error)]
 pub enum UserError {
     #[error("invalid status transition from {from} to {to}")]
-    InvalidTransition {
-        from: UserStatus,
-        to: UserStatus,
-    },
+    InvalidTransition { from: UserStatus, to: UserStatus },
 }
 
 #[cfg(test)]

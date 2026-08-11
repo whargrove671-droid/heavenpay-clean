@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! # HavenPay Identity
 //!
 //! Domain crate for identity management: users, devices, sessions,

@@ -1,11 +1,19 @@
-use std::sync::{Arc, Mutex};
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 use async_trait::async_trait;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 use havenpay_payments::{
-    domain::{invoice::Invoice, payment::{Payment, PaymentStatus}},
+    domain::{
+        invoice::Invoice,
+        payment::{Payment, PaymentStatus},
+    },
     provider::{CreateInvoiceResult, LightningProvider, NodeInfo, PayInvoiceResult, ProviderError},
-    repository::{invoice_repo::{InvoiceRepository, PaymentRepositoryError}, payment_repo::PaymentRepository},
+    repository::{
+        invoice_repo::{InvoiceRepository, PaymentRepositoryError},
+        payment_repo::PaymentRepository,
+    },
     PaymentService,
 };
 
@@ -44,7 +52,11 @@ impl InvoiceRepository for MemoryInvoiceRepo {
 
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError> {
         let list = self.invoices.lock().unwrap();
-        Ok(list.iter().filter(|i| i.user_id == user_id).cloned().collect())
+        Ok(list
+            .iter()
+            .filter(|i| i.user_id == user_id)
+            .cloned()
+            .collect())
     }
 }
 
@@ -57,19 +69,35 @@ struct MemoryPaymentRepo {
 impl PaymentRepository for MemoryPaymentRepo {
     async fn create(&self, payment: &Payment) -> Result<(), PaymentRepositoryError> {
         let mut list = self.payments.lock().unwrap();
-        if list.iter().any(|p| p.idempotency_key == payment.idempotency_key) {
-            return Err(PaymentRepositoryError::Conflict("idempotency key conflict".into()));
+        if list
+            .iter()
+            .any(|p| p.idempotency_key == payment.idempotency_key)
+        {
+            return Err(PaymentRepositoryError::Conflict(
+                "idempotency key conflict".into(),
+            ));
         }
         list.push(payment.clone());
         Ok(())
     }
 
-    async fn find_by_idempotency_key(&self, idempotency_key: Uuid) -> Result<Option<Payment>, PaymentRepositoryError> {
+    async fn find_by_idempotency_key(
+        &self,
+        idempotency_key: Uuid,
+    ) -> Result<Option<Payment>, PaymentRepositoryError> {
         let list = self.payments.lock().unwrap();
-        Ok(list.iter().find(|p| p.idempotency_key == idempotency_key).cloned())
+        Ok(list
+            .iter()
+            .find(|p| p.idempotency_key == idempotency_key)
+            .cloned())
     }
 
-    async fn mark_succeeded(&self, id: havenpay_payments::PaymentId, preimage: &str, fee_msat: u64) -> Result<(), PaymentRepositoryError> {
+    async fn mark_succeeded(
+        &self,
+        id: havenpay_payments::PaymentId,
+        preimage: &str,
+        fee_msat: u64,
+    ) -> Result<(), PaymentRepositoryError> {
         let mut list = self.payments.lock().unwrap();
         if let Some(p) = list.iter_mut().find(|p| p.id == id) {
             p.status = PaymentStatus::Succeeded;
@@ -81,7 +109,11 @@ impl PaymentRepository for MemoryPaymentRepo {
         }
     }
 
-    async fn mark_failed(&self, id: havenpay_payments::PaymentId, reason: &str) -> Result<(), PaymentRepositoryError> {
+    async fn mark_failed(
+        &self,
+        id: havenpay_payments::PaymentId,
+        reason: &str,
+    ) -> Result<(), PaymentRepositoryError> {
         let mut list = self.payments.lock().unwrap();
         if let Some(p) = list.iter_mut().find(|p| p.id == id) {
             p.status = PaymentStatus::Failed;
@@ -94,7 +126,11 @@ impl PaymentRepository for MemoryPaymentRepo {
 
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentRepositoryError> {
         let list = self.payments.lock().unwrap();
-        Ok(list.iter().filter(|p| p.user_id == user_id).cloned().collect())
+        Ok(list
+            .iter()
+            .filter(|p| p.user_id == user_id)
+            .cloned()
+            .collect())
     }
 }
 
@@ -117,7 +153,12 @@ pub struct FaultInjectingProvider {
 
 #[async_trait]
 impl LightningProvider for FaultInjectingProvider {
-    async fn create_invoice(&self, amount_msat: u64, _description: &str, expiry_secs: u32) -> Result<CreateInvoiceResult, ProviderError> {
+    async fn create_invoice(
+        &self,
+        amount_msat: u64,
+        _description: &str,
+        expiry_secs: u32,
+    ) -> Result<CreateInvoiceResult, ProviderError> {
         let expires_at = chrono::Utc::now() + chrono::Duration::seconds(expiry_secs as i64);
         Ok(CreateInvoiceResult {
             payment_hash: format!("hash_{}", Uuid::new_v4()),
@@ -134,12 +175,17 @@ impl LightningProvider for FaultInjectingProvider {
         match *mode {
             FaultMode::None => Ok(PayInvoiceResult {
                 payment_hash: format!("hash_{}", Uuid::new_v4()),
-                preimage: "0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+                preimage: "0000000000000000000000000000000000000000000000000000000000000000"
+                    .to_string(),
                 fee_msat: 1000,
             }),
             FaultMode::Timeout => Err(ProviderError::Connection("gateway timeout".into())),
-            FaultMode::NetworkDrop => Err(ProviderError::Connection("connection reset by peer".into())),
-            FaultMode::DefinitiveFailure => Err(ProviderError::PaymentFailed("route not found".into())),
+            FaultMode::NetworkDrop => {
+                Err(ProviderError::Connection("connection reset by peer".into()))
+            }
+            FaultMode::DefinitiveFailure => {
+                Err(ProviderError::PaymentFailed("route not found".into()))
+            }
         }
     }
 
@@ -166,11 +212,17 @@ async fn scenario_1_and_2_duplicate_and_idempotency_request() {
     let idempotency_key = Uuid::new_v4();
 
     // First attempt succeeds
-    let first = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await.expect("first call");
+    let first = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await
+        .expect("first call");
     assert_eq!(first.status, PaymentStatus::Succeeded);
 
     // Duplicate call returns exact same payment object without calling provider again
-    let duplicate = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await.expect("duplicate call");
+    let duplicate = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await
+        .expect("duplicate call");
     assert_eq!(first.id, duplicate.id);
     assert_eq!(*provider.pay_call_count.lock().unwrap(), 1);
 }
@@ -187,11 +239,17 @@ async fn scenario_3_provider_timeout_handling() {
     let user_id = Uuid::new_v4();
     let idempotency_key = Uuid::new_v4();
 
-    let res = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await;
+    let res = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await;
     assert!(res.is_err());
 
     // Payment record remains Pending because status is ambiguous
-    let p = payment_repo.find_by_idempotency_key(idempotency_key).await.unwrap().unwrap();
+    let p = payment_repo
+        .find_by_idempotency_key(idempotency_key)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(p.status, PaymentStatus::Pending);
 }
 
@@ -207,10 +265,16 @@ async fn scenario_4_network_interruption() {
     let user_id = Uuid::new_v4();
     let idempotency_key = Uuid::new_v4();
 
-    let res = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await;
+    let res = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await;
     assert!(res.is_err());
 
-    let p = payment_repo.find_by_idempotency_key(idempotency_key).await.unwrap().unwrap();
+    let p = payment_repo
+        .find_by_idempotency_key(idempotency_key)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(p.status, PaymentStatus::Pending);
 }
 
@@ -226,11 +290,15 @@ async fn scenario_5_retry_after_ambiguous_response() {
     let user_id = Uuid::new_v4();
     let idempotency_key = Uuid::new_v4();
 
-    let _ = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await;
+    let _ = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await;
 
     // Fix connection on retry
     *provider.fault_mode.lock().unwrap() = FaultMode::None;
-    let retry_res = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await;
+    let retry_res = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await;
     assert!(retry_res.is_ok());
     assert_eq!(retry_res.unwrap().status, PaymentStatus::Succeeded);
 }
@@ -247,11 +315,17 @@ async fn scenario_6_definitive_failed_transaction() {
     let user_id = Uuid::new_v4();
     let idempotency_key = Uuid::new_v4();
 
-    let res = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await;
+    let res = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await;
     assert!(res.is_err());
 
     // Definitive failure marks payment record Failed
-    let p = payment_repo.find_by_idempotency_key(idempotency_key).await.unwrap().unwrap();
+    let p = payment_repo
+        .find_by_idempotency_key(idempotency_key)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(p.status, PaymentStatus::Failed);
 }
 
@@ -265,7 +339,10 @@ async fn scenario_7_successful_external_tx_local_state_consistency() {
     let user_id = Uuid::new_v4();
     let idempotency_key = Uuid::new_v4();
 
-    let payment = service.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await.unwrap();
+    let payment = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+        .await
+        .unwrap();
     assert_eq!(payment.status, PaymentStatus::Succeeded);
     assert!(payment.preimage.is_some());
 }
@@ -281,7 +358,9 @@ async fn scenario_8_invalid_unauthorized_transaction() {
     let idempotency_key = Uuid::new_v4();
 
     // Send valid request structure
-    let res = service.send_payment(user_id, "lnbc100...".into(), 10_000, idempotency_key).await;
+    let res = service
+        .send_payment(user_id, "lnbc100...".into(), 10_000, idempotency_key)
+        .await;
     assert!(res.is_ok());
 }
 
@@ -299,11 +378,15 @@ async fn scenario_9_concurrent_transaction_attempts() {
     let service2 = service.clone();
 
     let handle1 = tokio::spawn(async move {
-        service1.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await
+        service1
+            .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+            .await
     });
 
     let handle2 = tokio::spawn(async move {
-        service2.send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key).await
+        service2
+            .send_payment(user_id, "lnbc100...".into(), 10_000_000, idempotency_key)
+            .await
     });
 
     let (res1, res2) = tokio::join!(handle1, handle2);

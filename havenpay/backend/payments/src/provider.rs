@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Lightning provider trait abstraction and Mock implementation.
 
 use async_trait::async_trait;
@@ -115,7 +117,8 @@ impl LightningProvider for MockLightningProvider {
 
     async fn get_node_info(&self) -> Result<NodeInfo, ProviderError> {
         Ok(NodeInfo {
-            node_id: "020000000000000000000000000000000000000000000000000000000000000000".to_string(),
+            node_id: "020000000000000000000000000000000000000000000000000000000000000000"
+                .to_string(),
             alias: "HavenPay-MockNode".to_string(),
             num_channels: 10,
             block_height: 850000,
@@ -129,7 +132,10 @@ mod tests {
 
     #[test]
     fn test_provider_error_display() {
-        assert_eq!(format!("{}", ProviderError::InvoiceExpired), "invoice expired");
+        assert_eq!(
+            format!("{}", ProviderError::InvoiceExpired),
+            "invoice expired"
+        );
         assert_eq!(
             format!("{}", ProviderError::PaymentFailed("no route".into())),
             "payment failed: no route"
@@ -168,4 +174,3 @@ mod tests {
         assert_eq!(paid.fee_msat, 1000);
     }
 }
-

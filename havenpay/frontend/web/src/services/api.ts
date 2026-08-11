@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Type-safe API client for HavenPay backend services.
 
 export interface UserProfile {

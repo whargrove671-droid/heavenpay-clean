@@ -1,8 +1,9 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! System-wide reconciliation audit engine.
 
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
-
 
 /// Summary report returned by system reconciliation audit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,7 +77,6 @@ pub async fn run_reconciliation(pool: &PgPool) -> Result<ReconciliationReport, s
     Ok(calculate_reconciliation(row_tuples))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,15 +125,10 @@ mod tests {
 
     #[test]
     fn test_calculate_reconciliation_unbalanced() {
-        let rows = vec![
-            ("asset", 1000, 0),
-            ("liability", 0, 500),
-        ];
+        let rows = vec![("asset", 1000, 0), ("liability", 0, 500)];
 
         let report = calculate_reconciliation(rows);
         assert!(!report.is_balanced);
         assert_eq!(report.variance, 500);
     }
 }
-
-

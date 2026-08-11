@@ -1,6 +1,7 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Role-based access control (RBAC) middleware / extractor.
 
-use async_trait::async_trait;
 use axum::{
     extract::FromRequestParts,
     http::{request::Parts, StatusCode},
@@ -71,7 +72,9 @@ mod tests {
         let (mut parts, _) = Request::builder().body(()).unwrap().into_parts();
 
         // Missing extension
-        assert!(RequireAdmin::from_request_parts(&mut parts, &()).await.is_err());
+        assert!(RequireAdmin::from_request_parts(&mut parts, &())
+            .await
+            .is_err());
 
         // User role (not admin)
         parts.extensions.insert(CurrentUser {
@@ -79,7 +82,9 @@ mod tests {
             session_id: SessionId(uuid::Uuid::new_v4()),
             roles: vec![Role::User],
         });
-        assert!(RequireAdmin::from_request_parts(&mut parts, &()).await.is_err());
+        assert!(RequireAdmin::from_request_parts(&mut parts, &())
+            .await
+            .is_err());
 
         // Admin role
         parts.extensions.insert(CurrentUser {
@@ -87,7 +92,9 @@ mod tests {
             session_id: SessionId(uuid::Uuid::new_v4()),
             roles: vec![Role::Admin],
         });
-        assert!(RequireAdmin::from_request_parts(&mut parts, &()).await.is_ok());
+        assert!(RequireAdmin::from_request_parts(&mut parts, &())
+            .await
+            .is_ok());
     }
 
     #[test]
@@ -96,4 +103,3 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     }
 }
-

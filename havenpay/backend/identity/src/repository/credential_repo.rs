@@ -1,19 +1,31 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! WebAuthn Credential repository — port (trait) and Postgres adapter.
 
 use async_trait::async_trait;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::{domain::user::UserId, webauthn::StoredCredential};
 use super::user_repo::RepositoryError;
+use crate::{domain::user::UserId, webauthn::StoredCredential};
 
 /// Port: credential persistence operations.
 #[async_trait]
 pub trait CredentialRepository: Send + Sync {
     async fn save(&self, credential: &StoredCredential) -> Result<(), RepositoryError>;
-    async fn find_by_user_id(&self, user_id: UserId) -> Result<Vec<StoredCredential>, RepositoryError>;
-    async fn find_by_credential_id(&self, credential_id: &str) -> Result<StoredCredential, RepositoryError>;
-    async fn update_passkey(&self, credential_id: &str, passkey_json: &str) -> Result<(), RepositoryError>;
+    async fn find_by_user_id(
+        &self,
+        user_id: UserId,
+    ) -> Result<Vec<StoredCredential>, RepositoryError>;
+    async fn find_by_credential_id(
+        &self,
+        credential_id: &str,
+    ) -> Result<StoredCredential, RepositoryError>;
+    async fn update_passkey(
+        &self,
+        credential_id: &str,
+        passkey_json: &str,
+    ) -> Result<(), RepositoryError>;
 }
 
 #[derive(sqlx::FromRow)]
@@ -61,7 +73,10 @@ impl CredentialRepository for PgCredentialRepository {
         Ok(())
     }
 
-    async fn find_by_user_id(&self, user_id: UserId) -> Result<Vec<StoredCredential>, RepositoryError> {
+    async fn find_by_user_id(
+        &self,
+        user_id: UserId,
+    ) -> Result<Vec<StoredCredential>, RepositoryError> {
         let rows = sqlx::query_as::<_, CredentialRow>(
             r#"
             SELECT id, user_id, credential_id, public_key, created_at, last_used_at
@@ -88,7 +103,10 @@ impl CredentialRepository for PgCredentialRepository {
         Ok(creds)
     }
 
-    async fn find_by_credential_id(&self, credential_id: &str) -> Result<StoredCredential, RepositoryError> {
+    async fn find_by_credential_id(
+        &self,
+        credential_id: &str,
+    ) -> Result<StoredCredential, RepositoryError> {
         let row = sqlx::query_as::<_, CredentialRow>(
             r#"
             SELECT id, user_id, credential_id, public_key, created_at, last_used_at
@@ -111,7 +129,11 @@ impl CredentialRepository for PgCredentialRepository {
         })
     }
 
-    async fn update_passkey(&self, credential_id: &str, passkey_json: &str) -> Result<(), RepositoryError> {
+    async fn update_passkey(
+        &self,
+        credential_id: &str,
+        passkey_json: &str,
+    ) -> Result<(), RepositoryError> {
         sqlx::query(
             r#"
             UPDATE webauthn_credentials

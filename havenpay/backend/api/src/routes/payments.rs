@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Lightning payment HTTP routes — invoice creation, status lookup, outbound payments, history.
 
 use axum::{
@@ -24,7 +26,9 @@ pub fn router() -> Router<AppState> {
         .route("/v1/payments/invoices/:hash", get(get_invoice))
         .route("/v1/payments/pay", post(send_payment))
         .route("/v1/payments/history", get(get_payment_history))
-        .route_layer(axum::middleware::from_fn(crate::middleware::idempotency::idempotency_middleware))
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::idempotency::idempotency_middleware,
+        ))
         .route_layer(axum::middleware::from_fn(auth_middleware))
 }
 
@@ -113,7 +117,8 @@ async fn send_payment(
             if balance_sats < (req_sats + max_fee_sats) {
                 return Err(ApiError::client(
                     havenpay_common::ErrorCode::InsufficientFunds,
-                    "insufficient liability account balance for payout including estimated fees".to_string(),
+                    "insufficient liability account balance for payout including estimated fees"
+                        .to_string(),
                 ));
             }
         }

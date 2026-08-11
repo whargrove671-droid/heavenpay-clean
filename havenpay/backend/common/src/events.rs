@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Domain Event abstractions and strongly-typed system event schemas.
 
 use chrono::{DateTime, Utc};
@@ -207,5 +209,3 @@ mod tests {
         }
     }
 }
-
-

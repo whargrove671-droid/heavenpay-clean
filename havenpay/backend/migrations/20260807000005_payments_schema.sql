@@ -1,3 +1,5 @@
+-- Copyright (c) 2026 HavenPay Technologies Limited
+
 -- HavenPay Payments & Lightning Network Schema — Phase 4
 -- Migration: 20260807000005_payments_schema
 

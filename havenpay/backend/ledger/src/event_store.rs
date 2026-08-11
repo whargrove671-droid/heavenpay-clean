@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Persistent Append-Only Event Store.
 //!
 //! Every domain state change is recorded as an immutable event in

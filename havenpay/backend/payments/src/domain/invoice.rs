@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Lightning invoice domain model & state machine.
 
 use serde::{Deserialize, Serialize};
@@ -101,4 +103,3 @@ mod tests {
         assert!(inv.settled_at.is_none());
     }
 }
-

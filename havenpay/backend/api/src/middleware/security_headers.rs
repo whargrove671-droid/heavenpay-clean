@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Security Headers Middleware for Axum API.
 //!
 //! Enforces HTTP security headers across all API responses:
@@ -28,7 +30,9 @@ pub async fn security_headers_middleware(request: Request<Body>, next: Next) -> 
 
     headers.insert(
         header::HeaderName::from_static("content-security-policy"),
-        header::HeaderValue::from_static("default-src 'self'; frame-ancestors 'none'; object-src 'none'"),
+        header::HeaderValue::from_static(
+            "default-src 'self'; frame-ancestors 'none'; object-src 'none'",
+        ),
     );
 
     if is_https {
@@ -64,7 +68,7 @@ pub async fn security_headers_middleware(request: Request<Body>, next: Next) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{HeaderValue, Request, StatusCode};
+    use axum::http::{Request, StatusCode};
 
     #[tokio::test]
     async fn test_security_headers_middleware() {
@@ -89,4 +93,3 @@ mod tests {
         assert!(headers.contains_key("permissions-policy"));
     }
 }
-

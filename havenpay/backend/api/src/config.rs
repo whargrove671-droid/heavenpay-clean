@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Layered application configuration.
 //!
 //! Configuration is resolved in order of precedence (highest wins):
@@ -13,6 +15,7 @@ use config::{Config, Environment, File};
 use serde::Deserialize;
 
 /// Top-level application configuration.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppConfig {
     pub server: ServerConfig,
@@ -30,6 +33,7 @@ pub struct AppConfig {
 }
 
 /// Lightning Provider configuration (Bitcoin Lightning Gateway/LSP).
+#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize)]
 pub struct LightningConfig {
     /// Active Lightning Provider adapter ("alby_hub", "lnbits", "voltage", "mock").
@@ -58,6 +62,7 @@ fn default_lightning_provider() -> String {
 }
 
 /// Redis connection settings.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize)]
 pub struct RedisConfig {
     /// Redis connection URL.
@@ -173,13 +178,13 @@ pub struct WebAuthnConfig {
 }
 
 /// Session configuration.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize)]
 pub struct SessionConfig {
     /// Session TTL in hours (default: 24).
     #[serde(default = "default_session_ttl_hours")]
     pub ttl_hours: i64,
 }
-
 
 fn default_host() -> String {
     "0.0.0.0".to_string()

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Recovery code generation, hashing, and verification.
 
 use rand::TryRng;

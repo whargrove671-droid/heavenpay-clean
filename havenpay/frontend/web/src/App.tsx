@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { BalanceCard } from './components/BalanceCard';

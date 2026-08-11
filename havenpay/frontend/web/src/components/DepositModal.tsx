@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import React, { useState } from 'react';
 import { X, Copy, Check, Zap, QrCode } from 'lucide-react';
 import { createDepositInvoice, Invoice } from '../services/api';

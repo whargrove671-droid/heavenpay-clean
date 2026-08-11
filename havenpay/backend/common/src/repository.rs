@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Standardised Repository interface traits and error taxonomy.
 //!
 //! Provides domain-agnostic error handling for database and storage abstractions.
@@ -64,21 +66,33 @@ mod tests {
 
     #[test]
     fn test_common_repository_error_display() {
-        assert_eq!(format!("{}", CommonRepositoryError::NotFound), "record not found");
+        assert_eq!(
+            format!("{}", CommonRepositoryError::NotFound),
+            "record not found"
+        );
         assert_eq!(
             format!("{}", CommonRepositoryError::Conflict("email exists".into())),
             "unique constraint violation: email exists"
         );
         assert_eq!(
-            format!("{}", CommonRepositoryError::Database("connection timeout".into())),
+            format!(
+                "{}",
+                CommonRepositoryError::Database("connection timeout".into())
+            ),
             "database error: connection timeout"
         );
         assert_eq!(
-            format!("{}", CommonRepositoryError::Serialization("invalid json".into())),
+            format!(
+                "{}",
+                CommonRepositoryError::Serialization("invalid json".into())
+            ),
             "serialisation error: invalid json"
         );
         assert_eq!(
-            format!("{}", CommonRepositoryError::InvalidState("account frozen".into())),
+            format!(
+                "{}",
+                CommonRepositoryError::InvalidState("account frozen".into())
+            ),
             "invalid domain state: account frozen"
         );
     }
@@ -94,4 +108,3 @@ mod tests {
         assert!(matches!(err_db, CommonRepositoryError::Database(_)));
     }
 }
-

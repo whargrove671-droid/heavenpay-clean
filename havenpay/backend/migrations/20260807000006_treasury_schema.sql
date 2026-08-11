@@ -1,3 +1,5 @@
+-- Copyright (c) 2026 HavenPay Technologies Limited
+
 -- HavenPay Treasury, Compliance & Policy Controls Schema — Phase 5
 -- Migration: 20260807000006_treasury_schema
 

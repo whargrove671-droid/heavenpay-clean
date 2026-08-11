@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! # HavenPay Common
 //!
 //! Shared types, error codes, and utilities used across HavenPay backend services.

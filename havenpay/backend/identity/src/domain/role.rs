@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! RBAC roles and permission checks.
 //!
 //! HavenPay uses a simple, flat role model. Every authenticated user has at
@@ -80,12 +82,7 @@ impl Role {
                 ReadAllUsers,
                 UpdateUserStatus,
             ],
-            Self::Compliance => &[
-                ReadOwnProfile,
-                ReadAllUsers,
-                ReadAuditLogs,
-                ExportReports,
-            ],
+            Self::Compliance => &[ReadOwnProfile, ReadAllUsers, ReadAuditLogs, ExportReports],
             Self::ServiceAccount => &[],
         }
     }

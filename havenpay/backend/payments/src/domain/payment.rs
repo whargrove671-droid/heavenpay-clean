@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Outbound Lightning payment domain model & state machine.
 
 use serde::{Deserialize, Serialize};
@@ -88,4 +90,3 @@ mod tests {
         assert!(pay.preimage.is_none());
     }
 }
-

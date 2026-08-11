@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 use havenpay_payments::{
     domain::{invoice::Invoice, payment::Payment},
     provider::MockLightningProvider,

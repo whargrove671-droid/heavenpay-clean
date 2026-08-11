@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Audit log module — port (trait) and Postgres adapter for tamper-evident security event logging.
 
 use async_trait::async_trait;
@@ -72,11 +74,7 @@ impl AuditRecord {
 #[async_trait]
 pub trait AuditRepository: Send + Sync {
     async fn record(&self, entry: &AuditRecord) -> Result<(), RepositoryError>;
-    async fn list(
-        &self,
-        limit: i64,
-        offset: i64,
-    ) -> Result<Vec<AuditRecord>, RepositoryError>;
+    async fn list(&self, limit: i64, offset: i64) -> Result<Vec<AuditRecord>, RepositoryError>;
 }
 
 /// Postgres implementation of `AuditRepository`.
@@ -116,11 +114,7 @@ impl AuditRepository for PgAuditRepository {
         Ok(())
     }
 
-    async fn list(
-        &self,
-        limit: i64,
-        offset: i64,
-    ) -> Result<Vec<AuditRecord>, RepositoryError> {
+    async fn list(&self, limit: i64, offset: i64) -> Result<Vec<AuditRecord>, RepositoryError> {
         #[derive(sqlx::FromRow)]
         struct Row {
             id: Uuid,
@@ -181,11 +175,7 @@ mod tests {
             Ok(())
         }
 
-        async fn list(
-            &self,
-            limit: i64,
-            offset: i64,
-        ) -> Result<Vec<AuditRecord>, RepositoryError> {
+        async fn list(&self, limit: i64, offset: i64) -> Result<Vec<AuditRecord>, RepositoryError> {
             let records = self.records.lock().unwrap();
             let slice = records
                 .iter()
@@ -202,7 +192,10 @@ mod tests {
         assert_eq!(AuditEventKind::UserCreated.as_str(), "user_created");
         assert_eq!(AuditEventKind::LoginSuccess.as_str(), "login_success");
         assert_eq!(AuditEventKind::LoginFailure.as_str(), "login_failure");
-        assert_eq!(AuditEventKind::DeviceRegistered.as_str(), "device_registered");
+        assert_eq!(
+            AuditEventKind::DeviceRegistered.as_str(),
+            "device_registered"
+        );
         assert_eq!(AuditEventKind::DeviceRevoked.as_str(), "device_revoked");
         assert_eq!(AuditEventKind::SessionRevoked.as_str(), "session_revoked");
         assert_eq!(AuditEventKind::PasswordChanged.as_str(), "password_changed");
@@ -256,4 +249,3 @@ mod tests {
         assert_eq!(paged[0].id, rec2.id);
     }
 }
-

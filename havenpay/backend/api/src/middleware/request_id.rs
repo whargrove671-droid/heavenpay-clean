@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 //! Request ID middleware.
 //!
 //! If the incoming request carries an `X-Request-Id` header, that value is
@@ -6,12 +8,7 @@
 //! - Injected into the current `tracing` span so all log lines correlate.
 //! - Returned in the response `X-Request-Id` header.
 
-use axum::{
-    extract::Request,
-    http::HeaderValue,
-    middleware::Next,
-    response::Response,
-};
+use axum::{extract::Request, http::HeaderValue, middleware::Next, response::Response};
 use uuid::Uuid;
 
 /// Header name used for request correlation.
@@ -28,7 +25,9 @@ pub async fn request_id_middleware(mut request: Request, next: Next) -> Response
         .unwrap_or_else(|| Uuid::new_v4().to_string());
 
     // Store in request extensions so handlers can read it.
-    request.extensions_mut().insert(RequestId(request_id.clone()));
+    request
+        .extensions_mut()
+        .insert(RequestId(request_id.clone()));
 
     // Insert a tracing span field.
     let span = tracing::info_span!("request", request_id = %request_id);
@@ -45,6 +44,7 @@ pub async fn request_id_middleware(mut request: Request, next: Next) -> Response
 }
 
 /// Typed wrapper for the request ID stored in request extensions.
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct RequestId(pub String);
 
