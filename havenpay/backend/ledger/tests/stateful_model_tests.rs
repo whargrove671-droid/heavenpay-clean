@@ -500,4 +500,120 @@ proptest! {
         let fee_net = fee_proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor).unwrap_or(0);
         prop_assert_eq!(fee_net, reference.total_fee_revenue, "Fee revenue mismatch with reference model");
     }
+
+    /// Invariant: Concurrent / Interleaved payment operations (Payment A and Payment B
+    /// competing for shared funds, completing/failing out of order) must always preserve
+    /// double-entry zero-sum integrity and match the reference model.
+    #[test]
+    fn property_phase_2a_concurrent_interleaved_payments_equivalence(
+        initial_deposit in 10_000i64..500_000i64,
+        pay_a_amount in 1_000i64..10_000i64,
+        pay_b_amount in 1_000i64..10_000i64,
+        pay_a_fee in 10i64..500i64,
+        pay_b_fee in 10i64..500i64,
+        fail_a in any::<bool>(),
+        fail_b in any::<bool>(),
+    ) {
+        let account = AccountId(Uuid::from_u128(0xBB01));
+        let pay_a = Uuid::from_u128(0x0A01);
+        let pay_b = Uuid::from_u128(0x0B02);
+
+        let mut reference = ReferenceModel::new();
+        let mut havenpay = HavenPaySystemEngine::new();
+
+        reference.create_account(account);
+        havenpay.create_account(account);
+
+        // 1. Deposit funds
+        let dep_ref = reference.deposit(account, initial_deposit);
+        let dep_hp = havenpay.deposit(account, initial_deposit);
+        prop_assert_eq!(dep_ref, dep_hp);
+
+        // 2. Interleaved reservation of Payment A & Payment B
+        let res_a_ref = reference.reserve(pay_a, account, pay_a_amount, pay_a_fee);
+        let res_a_hp = havenpay.reserve(pay_a, account, pay_a_amount, pay_a_fee);
+        prop_assert_eq!(res_a_ref, res_a_hp);
+
+        let res_b_ref = reference.reserve(pay_b, account, pay_b_amount, pay_b_fee);
+        let res_b_hp = havenpay.reserve(pay_b, account, pay_b_amount, pay_b_fee);
+        prop_assert_eq!(res_b_ref, res_b_hp);
+
+        // 3. Out-of-order resolution (e.g. B completes before A fails/completes)
+        if fail_b {
+            let _ = reference.fail(pay_b);
+            let _ = havenpay.fail(pay_b);
+        } else {
+            let _ = reference.complete(pay_b);
+            let _ = havenpay.complete(pay_b);
+        }
+
+        if fail_a {
+            let _ = reference.fail(pay_a);
+            let _ = havenpay.fail(pay_a);
+        } else {
+            let _ = reference.complete(pay_a);
+            let _ = havenpay.complete(pay_a);
+        }
+
+        // 4. Assert full equality & double-entry balance
+        prop_assert!(havenpay.verify_global_double_entry_balance());
+        let ref_acc = reference.accounts.get(&account).unwrap();
+        prop_assert_eq!(ref_acc.available_balance, havenpay.get_user_available_balance(account));
+    }
+
+    /// Invariant: Crash & Replay Observational Equivalence.
+    /// Running an operation sequence directly vs simulating a mid-flight crash and
+    /// restoring state through event replay must produce strictly identical projections.
+    #[test]
+    fn property_phase_2a_crash_replay_observational_equivalence(
+        operations in prop::collection::vec(operation_strategy(), 5..40),
+        crash_point in 1usize..20usize,
+    ) {
+        let account_ids = vec![
+            AccountId(Uuid::from_u128(0xCCC1)),
+            AccountId(Uuid::from_u128(0xCCC2)),
+        ];
+
+        let mut havenpay = HavenPaySystemEngine::new();
+        for id in &account_ids {
+            havenpay.create_account(*id);
+        }
+
+        // Run until simulated crash
+        let effective_crash = crash_point.min(operations.len());
+        for op in &operations[..effective_crash] {
+            match op {
+                Operation::Deposit { account_idx, amount } => {
+                    let id = account_ids[account_idx % account_ids.len()];
+                    havenpay.deposit(id, *amount);
+                }
+                Operation::Reserve { payment_id, account_idx, amount, fee } => {
+                    let id = account_ids[account_idx % account_ids.len()];
+                    havenpay.reserve(*payment_id, id, *amount, *fee);
+                }
+                Operation::Complete { payment_id } => {
+                    havenpay.complete(*payment_id);
+                }
+                Operation::Fail { payment_id } => {
+                    havenpay.fail(*payment_id);
+                }
+                Operation::Reverse { payment_id } => {
+                    havenpay.reverse(*payment_id);
+                }
+                _ => {}
+            }
+        }
+
+        // Simulate Crash: Wiped in-memory projection, rebuild strictly from event log
+        let recovered_store = BalanceProjectionStore::new();
+        recovered_store.replay(&havenpay.event_log);
+
+        // Verify recovery equals pre-crash live projection state
+        for id in &account_ids {
+            let live_proj = havenpay.projection_store.get_balance(*id).map(|p| p.balance.amount_minor).unwrap_or(0);
+            let recovered_proj = recovered_store.get_balance(*id).map(|p| p.balance.amount_minor).unwrap_or(0);
+            prop_assert_eq!(live_proj, recovered_proj, "Crash recovery diverged from live state for account {:?}", id);
+        }
+    }
 }
+
