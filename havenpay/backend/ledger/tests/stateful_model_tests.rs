@@ -335,7 +335,7 @@ impl HavenPaySystemEngine {
     }
 
     pub fn verify_global_double_entry_balance(&self) -> bool {
-        self.projection_store.verify_global_zero_sum()
+        self.projection_store.verify_global_balance_invariant()
     }
 }
 
