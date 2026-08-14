@@ -100,3 +100,44 @@ pg_dump -h postgres.havenpay.svc.cluster.local -U havenpay -F c -b -v -f /backup
    ```bash
    kubectl logs -f deployment/havenpay-api -n havenpay
    ```
+
+---
+
+## Operational Drill 5: Clean-Host Rebuild & Post-Recovery Solvency Verification
+
+**Objective:** Recover HavenPay financial state onto a completely new, clean host following catastrophic primary host destruction, replay all immutable event logs, verify zero ledger variance, and execute post-recovery transactions.
+
+```
+OLD HOST (Destroyed) ──► Backup Dump + Event Log ──► NEW HOST (Deployed) ──► Reconcile ──► Live Payment
+```
+
+### Execution Runbook
+1. **Provision Fresh Node Infrastructure**:
+   Deploy a fresh host with zero developer state using documented Terraform / Kubernetes manifests.
+2. **Apply Database Migration DDL**:
+   ```bash
+   sqlx migrate run
+   ```
+3. **Restore Backup Snapshot**:
+   ```bash
+   pg_restore -h <NEW_DB_HOST> -U havenpay -d havenpay_db /backups/latest_production.dump
+   ```
+4. **Replay Immutable Double-Entry Event Log**:
+   Trigger asynchronous projection rebuild across all accounts from event sequence $1 \dots N$:
+   ```bash
+   curl -X POST https://api.havenpay.io/v1/admin/ledger/replay \
+     -H "Authorization: Bearer <ADMIN_SESSION_TOKEN>" \
+     -d '{"from_sequence": 1}'
+   ```
+5. **Execute Solvency & Double-Entry Audit**:
+   Verify that $\text{variance} \equiv 0$ and $\sum \text{Debits} \equiv \sum \text{Credits}$:
+   ```bash
+   curl -X GET https://api.havenpay.io/v1/ledger/reconcile \
+     -H "Authorization: Bearer <ADMIN_SESSION_TOKEN>"
+   ```
+6. **Execute Live Post-Recovery Financial Transaction**:
+   Prove the recovered host is fully operational by executing a live deposit, outbound payment, and settlement sequence:
+   - Create invoice $\rightarrow$ Settle $\rightarrow$ Verify ledger credit.
+   - Outbound payment $\rightarrow$ Reserve $\rightarrow$ Complete with 1% transparent fee.
+7. **Verify Audit Trail & Release Traffic**:
+   Confirm all DR recovery timestamps and operator actions are logged to the tamper-evident audit store, then switch traffic ingress to the new host.
