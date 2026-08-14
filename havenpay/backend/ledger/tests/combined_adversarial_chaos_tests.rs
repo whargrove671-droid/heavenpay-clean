@@ -127,6 +127,7 @@ pub struct CanonicalAdversarialOracle {
     pub idempotency_owners: HashMap<Uuid, AccountId>,
     pub valid_sessions: HashSet<Uuid>,
     pub invoice_hashes: HashMap<String, (AccountId, u64)>,
+    pub settled_invoices: HashSet<String>,
     pub total_cash: i64,
     pub total_fee: i64,
     pub security_events: Vec<SecurityEventRecord>,
@@ -250,6 +251,11 @@ impl CanonicalAdversarialOracle {
             if registered_msat != amount_msat {
                 return false;
             }
+
+            if self.settled_invoices.contains(hash) {
+                return true;
+            }
+
             let amount_sat = (amount_msat / 1000) as i64;
             let fee_sat = amount_sat / 100;
             let user_sat = amount_sat - fee_sat;
@@ -258,6 +264,7 @@ impl CanonicalAdversarialOracle {
                 *bal += user_sat;
                 self.total_cash += amount_sat;
                 self.total_fee += fee_sat;
+                self.settled_invoices.insert(hash.to_string());
                 true
             } else {
                 false
@@ -991,14 +998,16 @@ proptest! {
                         stolen_idem_key
                     };
 
+                    let was_foreign_key = match havenpay.idempotency_registry.get(&target_idem) {
+                        Some((owner, _)) => *owner != attacker,
+                        None => false,
+                    };
+
                     let hostile_pid = Uuid::new_v4();
                     let hp_res = havenpay.execute_payment(attacker, attacker, hostile_pid, amount, 100, target_idem);
 
-                    // Stolen key must be rejected if owned by another user
-                    if let Some((owner, _)) = havenpay.idempotency_registry.get(&target_idem) {
-                        if *owner != attacker {
-                            prop_assert!(hp_res.is_err(), "Hostile idempotency hijack succeeded!");
-                        }
+                    if was_foreign_key {
+                        prop_assert!(hp_res.is_err(), "Hostile idempotency hijack of foreign key succeeded!");
                     } else if hp_res.is_ok() {
                         oracle.reserve(hostile_pid, attacker, amount, 100, target_idem);
                     }
