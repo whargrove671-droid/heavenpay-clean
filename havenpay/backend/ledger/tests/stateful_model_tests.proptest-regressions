@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 94604aae0ec8d8947b88d40640d4461b36973fdda5c754ec8bfb0444d3fe7f85 # shrinks to operations = [Deposit { account_idx: 2, amount: 82907 }, Reserve { payment_id: 00000000-0000-0000-0000-000000000069, account_idx: 2, amount: 50, fee: 0 }, Fail { payment_id: 00000000-0000-0000-0000-000000000069 }, Reserve { payment_id: 00000000-0000-0000-0000-000000000069, account_idx: 2, amount: 50, fee: 0 }]
