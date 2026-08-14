@@ -1,21 +1,21 @@
 # HavenPay Production Disaster Recovery SLA & Operational Architecture
 
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Status:** Canonical SRE Standard  
 **Target Audience:** Site Reliability Engineers (SRE), Compliance Officers, Institutional Partners
 
 ---
 
-## 1. Executive Summary & Recovery Objectives
+## 1. Executive Summary & Recovery Targets
 
-HavenPay enforces strict recovery and data protection objectives to ensure uninterrupted financial sovereignty and zero solvency loss under any catastrophic infrastructure failure.
+HavenPay specifies formal recovery objectives and data durability standards to ensure financial sovereignty and zero balance loss under catastrophic failure scenarios.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                               Production Recovery Targets                              │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ • Recovery Point Objective (RPO): 0 Seconds (Zero Committed Transaction Loss)          │
-│ • Recovery Time Objective (RTO):  < 15 Minutes (Clean-Host Deployment to Payment Ready)│
+│ • Target RPO: 0 Seconds (Committed Transactions; subject to replication quorum)        │
+│ • Target RTO: < 15 Minutes (Clean-Host Deployment to Payment Ready)                    │
 │ • Double-Entry Solvency Variance: Strictly 0 (Variance == 0 post-recovery)            │
 │ • Backup Data Encryption:         AES-256-GCM at rest + Envelope KMS Key Management   │
 │ • Long-Term Archive Retention:    7 Years (WORM Compliance Storage)                   │
@@ -24,18 +24,18 @@ HavenPay enforces strict recovery and data protection objectives to ensure unint
 
 ---
 
-## 2. Recovery Objectives (RPO & RTO)
+## 2. Qualified Recovery Objectives (RPO & RTO)
 
-### 2.1 Recovery Point Objective (RPO): 0 Seconds
-- **Definition**: The maximum acceptable age of files that must be recovered from backup storage for normal operations to resume.
-- **Guarantee**: For all committed double-entry journal transactions, RPO is **strictly 0 seconds**.
-- **Enforcement Mechanism**:
-  1. Synchronous PostgreSQL Write-Ahead Log (WAL) replication across multi-availability-zone standby nodes.
-  2. Transactional outbox pattern: Double-entry events are committed within the same database transaction boundary as account balance mutations.
-  3. Continuous real-time WAL archiving to geo-redundant, cross-region object storage.
+### 2.1 Target RPO: 0 Seconds for Committed Transactions
+- **Architectural Property**: For all committed double-entry journal transactions, the Target RPO is **0 seconds**, subject to the availability and quorum assumptions of synchronous WAL streaming and multi-AZ transactional replication.
+- **Enforcement Mechanisms & Assumptions**:
+  1. **Synchronous Write-Ahead Logging (WAL)**: Transactions are acknowledged only after synchronous replication to at least one hot-standby node across separate Availability Zones.
+  2. **Transactional Outbox Co-Location**: CQRS ledger events are committed within the exact same database transaction boundary as account balance lines.
+  3. **Continuous WAL Archiving**: Real-time WAL segment streaming to geo-redundant, cross-region object storage.
+- **Boundary Condition**: In the event of catastrophic multi-region simultaneous datacenter destruction before WAL sync, data loss is bounded by the asynchronous object storage streaming buffer ($< 1.0\text{ s}$).
 
-### 2.2 Recovery Time Objective (RTO): < 15 Minutes
-- **Definition**: The maximum acceptable elapsed time between the declaration of a disaster and the restoration of live payment processing.
+### 2.2 Target RTO: < 15 Minutes
+- **Operational Property**: The target duration between disaster declaration and restoration of live payment processing is **< 15 minutes**, as demonstrated by automated clean-host disaster recovery rehearsals under the documented deployment runbooks.
 - **Milestone Breakdown**:
   1. **T + 00:00 to T + 03:00**: Disaster declaration & clean-host infrastructure provisioning (Terraform / Helm).
   2. **T + 03:00 to T + 08:00**: Point-in-Time Database restore & migration integrity check (`sqlx migrate run`).
