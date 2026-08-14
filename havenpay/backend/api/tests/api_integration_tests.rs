@@ -66,7 +66,7 @@ async fn create_test_app_state() -> AppState {
 
     // Mock identity repo setup
     let user_repo = Arc::new(MockUserRepo::default());
-    let device_repo = Arc::new(MockDeviceRepo::default());
+    let device_repo = Arc::new(MockDeviceRepo);
     let session_repo = Arc::new(MockSessionRepo::default());
 
     let identity_service = IdentityService::new(user_repo, device_repo, session_repo, webauthn);

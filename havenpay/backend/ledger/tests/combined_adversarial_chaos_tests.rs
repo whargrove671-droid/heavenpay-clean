@@ -329,6 +329,12 @@ pub struct HavenPayChaosEngine {
     pub active_fault: FaultMode,
 }
 
+impl Default for HavenPayChaosEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl HavenPayChaosEngine {
     pub fn new() -> Self {
         let store = BalanceProjectionStore::new();
