@@ -6,39 +6,31 @@
 //! authentication/session verification, RBAC enforcement, rate limiting, and
 //! error serialization without state corruption or information leakage.
 
-use axum::{
-    body::Body,
-    http::{header, Request, StatusCode},
-    Router,
-};
+use axum::http::StatusCode;
 use axum_test::TestServer;
 use havenpay_api::{
     app_state::AppState,
     config::AppConfig,
     errors::ApiError,
-    routes::{health, identity, ledger, payments, treasury},
+    routes::health,
 };
 use havenpay_common::ErrorCode;
 use havenpay_identity::{
     domain::{
-        role::Role,
-        session::Session,
+        device::{Device, DeviceId},
+        session::{Session, SessionId},
         user::{User, UserId, UserStatus},
     },
     repository::{
-        device_repo::DeviceRepository, session_repo::SessionRepository, user_repo::UserRepository,
+        device_repo::DeviceRepository,
+        session_repo::SessionRepository,
+        user_repo::{RepositoryError, UserRepository},
     },
     service::IdentityService,
     webauthn::{WebAuthnConfig, WebAuthnManager},
 };
-use havenpay_ledger::{
-    domain::account::AccountId, repository::account_repo::AccountRepository, Account, AccountType,
-    LedgerService,
-};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::Arc;
-use tower::ServiceExt;
-use uuid::Uuid;
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Test State Setup Helpers
@@ -76,29 +68,24 @@ struct MockUserRepo {
 
 #[async_trait::async_trait]
 impl UserRepository for MockUserRepo {
-    async fn create(&self, user: &User) -> Result<(), havenpay_identity::repository::user_repo::UserRepositoryError> {
+    async fn create(&self, user: &User) -> Result<(), RepositoryError> {
         let mut map = self.users.lock().unwrap();
         map.insert(user.id, user.clone());
         Ok(())
     }
 
-    async fn find_by_id(&self, id: UserId) -> Result<User, havenpay_identity::repository::user_repo::UserRepositoryError> {
+    async fn find_by_id(&self, id: UserId) -> Result<User, RepositoryError> {
         let map = self.users.lock().unwrap();
-        map.get(&id).cloned().ok_or(havenpay_identity::repository::user_repo::UserRepositoryError::NotFound)
+        map.get(&id).cloned().ok_or(RepositoryError::NotFound)
     }
 
-    async fn find_by_email(&self, email: &str) -> Result<User, havenpay_identity::repository::user_repo::UserRepositoryError> {
-        let map = self.users.lock().unwrap();
-        map.values().find(|u| u.email == email).cloned().ok_or(havenpay_identity::repository::user_repo::UserRepositoryError::NotFound)
-    }
-
-    async fn update_status(&self, id: UserId, status: UserStatus) -> Result<(), havenpay_identity::repository::user_repo::UserRepositoryError> {
+    async fn update_status(&self, id: UserId, status: UserStatus) -> Result<(), RepositoryError> {
         let mut map = self.users.lock().unwrap();
         if let Some(u) = map.get_mut(&id) {
             u.status = status;
             Ok(())
         } else {
-            Err(havenpay_identity::repository::user_repo::UserRepositoryError::NotFound)
+            Err(RepositoryError::NotFound)
         }
     }
 }
@@ -108,16 +95,27 @@ struct MockDeviceRepo;
 
 #[async_trait::async_trait]
 impl DeviceRepository for MockDeviceRepo {
-    async fn create(&self, _device: &havenpay_identity::domain::device::Device) -> Result<(), havenpay_identity::repository::device_repo::DeviceRepositoryError> {
+    async fn create(&self, _device: &Device) -> Result<(), RepositoryError> {
         Ok(())
     }
-    async fn find_by_id(&self, _id: uuid::Uuid) -> Result<havenpay_identity::domain::device::Device, havenpay_identity::repository::device_repo::DeviceRepositoryError> {
-        Err(havenpay_identity::repository::device_repo::DeviceRepositoryError::NotFound)
+    async fn find_by_id(&self, _id: DeviceId) -> Result<Device, RepositoryError> {
+        Err(RepositoryError::NotFound)
     }
-    async fn list_for_user(&self, _user_id: UserId) -> Result<Vec<havenpay_identity::domain::device::Device>, havenpay_identity::repository::device_repo::DeviceRepositoryError> {
+    async fn list_for_user(&self, _user_id: UserId) -> Result<Vec<Device>, RepositoryError> {
         Ok(Vec::new())
     }
-    async fn revoke(&self, _id: uuid::Uuid) -> Result<(), havenpay_identity::repository::device_repo::DeviceRepositoryError> {
+    async fn activate(
+        &self,
+        _id: DeviceId,
+        _aaguid: Option<String>,
+        _attestation_fmt: String,
+    ) -> Result<(), RepositoryError> {
+        Ok(())
+    }
+    async fn revoke(&self, _id: DeviceId) -> Result<(), RepositoryError> {
+        Ok(())
+    }
+    async fn record_use(&self, _id: DeviceId) -> Result<(), RepositoryError> {
         Ok(())
     }
 }
@@ -129,35 +127,45 @@ struct MockSessionRepo {
 
 #[async_trait::async_trait]
 impl SessionRepository for MockSessionRepo {
-    async fn create(&self, session: &Session) -> Result<(), havenpay_identity::repository::session_repo::SessionRepositoryError> {
+    async fn create(&self, session: &Session) -> Result<(), RepositoryError> {
         let mut map = self.sessions.lock().unwrap();
         map.insert(session.token_hash.clone(), session.clone());
         Ok(())
     }
 
-    async fn find_by_token_hash(&self, hash: &str) -> Result<Session, havenpay_identity::repository::session_repo::SessionRepositoryError> {
+    async fn find_by_token_hash(&self, hash: &str) -> Result<Session, RepositoryError> {
         let map = self.sessions.lock().unwrap();
-        map.get(hash).cloned().ok_or(havenpay_identity::repository::session_repo::SessionRepositoryError::NotFound)
+        map.get(hash).cloned().ok_or(RepositoryError::NotFound)
     }
 
-    async fn revoke(&self, id: uuid::Uuid) -> Result<(), havenpay_identity::repository::session_repo::SessionRepositoryError> {
+    async fn find_by_id(&self, id: SessionId) -> Result<Session, RepositoryError> {
+        let map = self.sessions.lock().unwrap();
+        map.values()
+            .find(|s| s.id == id.0)
+            .cloned()
+            .ok_or(RepositoryError::NotFound)
+    }
+
+    async fn revoke(&self, id: SessionId) -> Result<(), RepositoryError> {
         let mut map = self.sessions.lock().unwrap();
         for session in map.values_mut() {
-            if session.id == id {
+            if session.id == id.0 {
                 session.revoked_at = Some(chrono::Utc::now());
             }
         }
         Ok(())
     }
 
-    async fn revoke_all_for_user(&self, user_id: UserId) -> Result<(), havenpay_identity::repository::session_repo::SessionRepositoryError> {
+    async fn revoke_all_for_user(&self, user_id: UserId) -> Result<u64, RepositoryError> {
         let mut map = self.sessions.lock().unwrap();
+        let mut count = 0;
         for session in map.values_mut() {
             if session.user_id == user_id {
                 session.revoked_at = Some(chrono::Utc::now());
+                count += 1;
             }
         }
-        Ok(())
+        Ok(count)
     }
 }
 
