@@ -304,3 +304,74 @@ fn test_app_config_defaults_and_validation() {
     assert_eq!(config.webauthn.rp_id, "localhost");
     assert_eq!(config.build.version, "0.1.0");
 }
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Session Authentication & Token Revocation Tests
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+#[tokio::test]
+async fn test_session_creation_lookup_and_revocation() {
+    let session_repo = MockSessionRepo::default();
+    let user_id = UserId::new();
+    let session_id = SessionId::new();
+    let token_hash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08".to_string();
+
+    let session = Session {
+        id: session_id,
+        user_id,
+        device_id: None,
+        token_hash: token_hash.clone(),
+        expires_at: chrono::Utc::now() + chrono::Duration::hours(24),
+        revoked: false,
+        ip_address: Some("127.0.0.1".into()),
+        user_agent: Some("TestAgent/1.0".into()),
+        created_at: chrono::Utc::now(),
+    };
+
+    // 1. Create session
+    session_repo.create(&session).await.unwrap();
+
+    // 2. Find by token hash
+    let found = session_repo.find_by_token_hash(&token_hash).await.unwrap();
+    assert_eq!(found.id, session_id);
+    assert!(!found.revoked);
+
+    // 3. Revoke session
+    session_repo.revoke(session_id).await.unwrap();
+    let revoked_session = session_repo.find_by_id(session_id).await.unwrap();
+    assert!(revoked_session.revoked, "Revoked session must reflect revoked == true");
+
+    // 4. Revoke all for user
+    let session_2 = Session {
+        id: SessionId::new(),
+        user_id,
+        device_id: None,
+        token_hash: "hash_2".into(),
+        expires_at: chrono::Utc::now() + chrono::Duration::hours(24),
+        revoked: false,
+        ip_address: Some("127.0.0.1".into()),
+        user_agent: Some("TestAgent/1.0".into()),
+        created_at: chrono::Utc::now(),
+    };
+    session_repo.create(&session_2).await.unwrap();
+    let count = session_repo.revoke_all_for_user(user_id).await.unwrap();
+    assert!(count >= 1);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Service Unavailable & Error Variants Tests
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+#[tokio::test]
+async fn test_service_unavailable_and_error_variants() {
+    use axum::response::IntoResponse;
+
+    let svc_err = ApiError::service_unavailable("Database failover in progress");
+    let resp = svc_err.into_response();
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let bytes = axum::body::to_bytes(resp.into_body(), 4096).await.unwrap();
+    let json: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["error"]["code"], "SERVICE_UNAVAILABLE");
+    assert_eq!(json["error"]["message"], "Database failover in progress");
+}
