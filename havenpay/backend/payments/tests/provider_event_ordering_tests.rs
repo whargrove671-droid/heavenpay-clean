@@ -18,7 +18,7 @@ use havenpay_ledger::{
         account_repo::{AccountRepository, LedgerRepositoryError},
         entry_repo::EntryRepository,
     },
-    Account, AccountType, JournalEntry, LedgerService,
+    Account, AccountType, EntryId, JournalEntry, LedgerService,
 };
 use havenpay_payments::{
     domain::{
@@ -171,7 +171,7 @@ impl AccountRepository for MemoryAccountRepo {
             .ok_or(LedgerRepositoryError::NotFound)
     }
 
-    async fn list(&self) -> Result<Vec<Account>, LedgerRepositoryError> {
+    async fn list_all(&self) -> Result<Vec<Account>, LedgerRepositoryError> {
         let map = self.accounts.lock().unwrap();
         Ok(map.values().cloned().collect())
     }
@@ -180,11 +180,12 @@ impl AccountRepository for MemoryAccountRepo {
 #[derive(Default)]
 struct MemoryEntryRepo {
     entries: Mutex<HashMap<Uuid, JournalEntry>>,
+    balances: Mutex<HashMap<AccountId, Money>>,
 }
 
 #[async_trait]
 impl EntryRepository for MemoryEntryRepo {
-    async fn create(&self, entry: &JournalEntry) -> Result<(), LedgerRepositoryError> {
+    async fn post_entry(&self, entry: &JournalEntry) -> Result<(), LedgerRepositoryError> {
         let mut map = self.entries.lock().unwrap();
         if map.contains_key(&entry.idempotency_key) {
             return Err(LedgerRepositoryError::Conflict(
@@ -192,7 +193,24 @@ impl EntryRepository for MemoryEntryRepo {
             ));
         }
         map.insert(entry.idempotency_key, entry.clone());
+
+        let mut bals = self.balances.lock().unwrap();
+        for line in &entry.lines {
+            let bal = bals.entry(line.account_id).or_insert(Money::new(0));
+            match line.direction {
+                EntryDirection::Credit => bal.amount_minor += line.amount.amount_minor,
+                EntryDirection::Debit => bal.amount_minor -= line.amount.amount_minor,
+            }
+        }
         Ok(())
+    }
+
+    async fn find_by_id(&self, id: EntryId) -> Result<JournalEntry, LedgerRepositoryError> {
+        let map = self.entries.lock().unwrap();
+        map.values()
+            .find(|e| e.id == id)
+            .cloned()
+            .ok_or(LedgerRepositoryError::NotFound)
     }
 
     async fn find_by_idempotency_key(
@@ -203,20 +221,42 @@ impl EntryRepository for MemoryEntryRepo {
         Ok(map.get(&idempotency_key).cloned())
     }
 
-    async fn list_for_account(
+    async fn get_account_balance(
         &self,
         account_id: AccountId,
-    ) -> Result<Vec<havenpay_ledger::EntryLine>, LedgerRepositoryError> {
-        let map = self.entries.lock().unwrap();
-        let mut lines = Vec::new();
-        for entry in map.values() {
-            for line in &entry.lines {
-                if line.account_id == account_id {
-                    lines.push(line.clone());
-                }
+    ) -> Result<Money, LedgerRepositoryError> {
+        let bals = self.balances.lock().unwrap();
+        Ok(bals.get(&account_id).cloned().unwrap_or(Money::new(0)))
+    }
+
+    async fn post_entry_with_balance_check(
+        &self,
+        entry: &JournalEntry,
+        account_id: AccountId,
+        req_balance: i64,
+    ) -> Result<(), LedgerRepositoryError> {
+        let mut bals = self.balances.lock().unwrap();
+        let current = bals.get(&account_id).cloned().unwrap_or(Money::new(0));
+        if current.amount_minor < req_balance {
+            return Err(LedgerRepositoryError::Conflict("insufficient balance".into()));
+        }
+
+        let mut map = self.entries.lock().unwrap();
+        if map.contains_key(&entry.idempotency_key) {
+            return Err(LedgerRepositoryError::Conflict(
+                "duplicate idempotency key".into(),
+            ));
+        }
+        map.insert(entry.idempotency_key, entry.clone());
+
+        for line in &entry.lines {
+            let bal = bals.entry(line.account_id).or_insert(Money::new(0));
+            match line.direction {
+                EntryDirection::Credit => bal.amount_minor += line.amount.amount_minor,
+                EntryDirection::Debit => bal.amount_minor -= line.amount.amount_minor,
             }
         }
-        Ok(lines)
+        Ok(())
     }
 }
 
@@ -224,7 +264,7 @@ impl EntryRepository for MemoryEntryRepo {
 
 #[derive(Default)]
 struct ControllableMockProvider {
-    pub simulated_error: Mutex<Option<ProviderError>>,
+    pub simulated_error: Mutex<Option<String>>,
 }
 
 #[async_trait]
@@ -241,7 +281,7 @@ impl LightningProvider for ControllableMockProvider {
     async fn create_invoice(
         &self,
         amount_msat: u64,
-        description: &str,
+        _description: &str,
         expiry_secs: u32,
     ) -> Result<CreateInvoiceResult, ProviderError> {
         let hash = format!("hash_{:x}", Uuid::new_v4());
@@ -255,9 +295,13 @@ impl LightningProvider for ControllableMockProvider {
     }
 
     async fn pay_invoice(&self, _bolt11: &str) -> Result<PayInvoiceResult, ProviderError> {
-        let err = self.simulated_error.lock().unwrap().clone();
-        if let Some(e) = err {
-            return Err(e);
+        let err_opt = self.simulated_error.lock().unwrap().clone();
+        if let Some(err_str) = err_opt {
+            if err_str == "timeout" {
+                return Err(ProviderError::Connection("gateway timeout".into()));
+            } else {
+                return Err(ProviderError::PaymentFailed("route not found".into()));
+            }
         }
 
         Ok(PayInvoiceResult {
@@ -270,6 +314,7 @@ impl LightningProvider for ControllableMockProvider {
 
 // ── Test Harness Helper ──
 
+#[allow(dead_code)]
 struct OrderingHarness {
     pub payment_service: PaymentService,
     pub ledger_service: LedgerService,
@@ -286,44 +331,43 @@ struct OrderingHarness {
 impl OrderingHarness {
     async fn setup() -> Self {
         let user_id = Uuid::new_v4();
-        let user_account_id = AccountId(Uuid::new_v4());
-        let liquidity_acc_id = AccountId(Uuid::new_v4());
-        let fee_acc_id = AccountId(Uuid::new_v4());
 
         let account_repo = Arc::new(MemoryAccountRepo::default());
         let entry_repo = Arc::new(MemoryEntryRepo::default());
 
-        account_repo
-            .create(&Account::new(
-                liquidity_acc_id,
+        let pool = sqlx::PgPool::connect_lazy("postgres://localhost/test").unwrap();
+        let ledger_service = LedgerService::new(account_repo.clone(), entry_repo.clone(), pool);
+
+        let liq_acc = ledger_service
+            .create_account(
                 "1000".to_string(),
                 "Operating Liquidity".to_string(),
                 AccountType::Asset,
-            ))
+                "SATS".to_string(),
+            )
             .await
             .unwrap();
 
-        account_repo
-            .create(&Account::new(
-                user_account_id,
+        let user_acc = ledger_service
+            .create_account(
                 format!("2000-{}", user_id),
                 format!("User Liability {}", user_id),
                 AccountType::Liability,
-            ))
+                "SATS".to_string(),
+            )
             .await
             .unwrap();
 
-        account_repo
-            .create(&Account::new(
-                fee_acc_id,
+        let fee_acc = ledger_service
+            .create_account(
                 "4000".to_string(),
                 "Fee Revenue".to_string(),
                 AccountType::Revenue,
-            ))
+                "SATS".to_string(),
+            )
             .await
             .unwrap();
 
-        let ledger_service = LedgerService::new(account_repo, entry_repo.clone());
         let invoice_repo = Arc::new(MemoryInvoiceRepo::default());
         let payment_repo = Arc::new(MemoryPaymentRepo::default());
         let provider = Arc::new(ControllableMockProvider::default());
@@ -339,9 +383,9 @@ impl OrderingHarness {
             payment_service,
             ledger_service,
             user_id,
-            user_account_id,
-            liquidity_acc_id,
-            fee_acc_id,
+            user_account_id: user_acc.id,
+            liquidity_acc_id: liq_acc.id,
+            fee_acc_id: fee_acc.id,
             invoice_repo,
             payment_repo,
             entry_repo,
@@ -481,22 +525,16 @@ async fn test_provider_outbound_payment_idempotency_locking() {
     assert_eq!(p2.id, p1.id);
     assert_eq!(p2.status, PaymentStatus::Succeeded);
 
-    // Assert that user was debited exactly once (10,000 sats principal + 1 sat routing fee)
-    let user_lines = harness
-        .entry_repo
-        .list_for_account(harness.user_account_id)
+    // Assert that user's balance was deducted exactly once (10,000 principal + 1 sat routing fee)
+    let user_bal = harness
+        .ledger_service
+        .get_account_balance(harness.user_account_id)
         .await
         .unwrap();
 
-    let total_debited: i64 = user_lines
-        .iter()
-        .filter(|l| l.direction == EntryDirection::Debit)
-        .map(|l| l.amount.amount_minor)
-        .sum();
-
     assert_eq!(
-        total_debited, 10_001,
-        "User must be debited exactly 1x for idempotent payment retry"
+        user_bal.amount_minor, 39_999,
+        "User balance should reflect exactly one deduction (50000 - 10001)"
     );
 }
 
