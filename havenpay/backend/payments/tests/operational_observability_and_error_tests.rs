@@ -12,10 +12,7 @@ use havenpay_ledger::{
     domain::{account::AccountId, entry::EntryDirection, money::Money},
     projections::{BalanceProjectionStore, LedgerEvent},
 };
-use havenpay_payments::{
-    domain::payment::{Payment, PaymentId, PaymentStatus},
-    provider::{LightningProvider, MockLightningProvider, ProviderError},
-};
+use havenpay_payments::provider::ProviderError;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -191,7 +188,7 @@ fn test_webhook_max_retry_exhaustion_routes_to_dead_letter_queue() {
 
     let max_retries = 5;
     let mut retry_count = 0;
-    let mut processed_successfully = false;
+    let processed_successfully = false;
 
     // Simulate transient database failure across all retries
     while retry_count < max_retries && !processed_successfully {
