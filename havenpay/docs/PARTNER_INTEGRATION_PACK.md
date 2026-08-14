@@ -33,15 +33,24 @@ HavenPay is an institutional-grade, non-custodial financial infrastructure conne
 
 ---
 
-## Question 2: What Does the Partner Do? (Responsibility Matrix)
+## Question 2: What Does the Partner Do? (Shared Responsibility Matrix)
 
-| Operational Domain | Partner Responsibility | HavenPay Responsibility |
-|--------------------|------------------------|-------------------------|
-| **Webhook Delivery** | Dispatch signed HTTPS POST notifications with NTP timestamp and unique Event ID | Verify HMAC-SHA256 signature, check replay window, and deduct duplicate requests |
-| **Secret Management** | Securely store shared secret; rotate keys via 72h dual-key window | Provide constant-time verification; support dual-key overlap and instant revocation |
-| **Retry & Backoff** | Retry unacknowledged notifications using exponential backoff (max 8 attempts) | Maintain 72h fast deduplication cache + permanent DB uniqueness constraints |
-| **Time Synchronization** | Maintain server clocks within $\pm 100\text{ms}$ of UTC using NTP (RFC 5905) | Enforce $\pm 300\text{s}$ temporal sanity check |
-| **Incident Escalation** | Acknowledge P1 incident alerts via dedicated technical contact | Maintain DLQ storage and automated solvency reconciliation |
+To eliminate operational ambiguity and regulatory blind spots, responsibilities are formally allocated across the integration lifecycle:
+
+| Domain # | Integration Domain | HavenPay Responsibility | Partner Responsibility | Shared Responsibility |
+|:---:|---|:---:|:---:|:---:|
+| **1** | **User Authentication & Biometrics** | ✅ WebAuthn / Passkeys (FIDO2) | — | — |
+| **2** | **Payment Authorization & Multi-Admin Quorum** | ✅ Cryptographic Threshold Quorum | — | — |
+| **3** | **Invoice Generation & Lifecycle** | ✅ Invoice Hash Registration | — | — |
+| **4** | **Provider Webhook Payload Signing** | — | ✅ HMAC-SHA256 Secret Signing | — |
+| **5** | **Webhook Signature & Replay Defense** | ✅ 5-Layer Trust Boundary Check | — | — |
+| **6** | **NTP Time Synchronization** | — | ✅ Maintain drift $\le \pm 100\text{ms}$ | — |
+| **7** | **KYC / Identity Verification** | — | ✅ Partner Onboarding / CIP | 🤝 AML Data Exchange |
+| **8** | **Sanctions Screening & Travel Rule** | — | ✅ Real-time PEP / OFAC Checks | 🤝 Counterparty Verification |
+| **9** | **Fiat Settlement & Banking Rails** | — | ✅ Fiat Clearinghouse Rails | 🤝 End-of-Day Settlement |
+| **10**| **Lightning Liquidity & Rebalancing** | — | ✅ LSP Inbound/Outbound Channels | 🤝 Liquidity Alerts |
+| **11**| **Double-Entry Solvency Audits** | ✅ Continuous Zero-Variance Audit | — | 🤝 End-of-Day Ledger Reconcile |
+| **12**| **P1 Incident Escalation & Response** | ✅ SRE Runbook Execution | ✅ 24/7 Technical On-Call | 🤝 Emergency Bridge |
 
 ---
 
