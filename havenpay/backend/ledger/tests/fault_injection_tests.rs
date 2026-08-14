@@ -244,19 +244,7 @@ impl ChaosEngine {
 
         // Step 2: Outbound provider routing & settlement with fault injection
         match fault {
-            InfrastructureFault::ProviderTimeout | InfrastructureFault::ProviderAmbiguousResponse => {
-                // Ambiguous timeout: funds remain safely reserved; reconciliation job rolls back or confirms
-                // Here reconciliation rolls back timed-out payment
-                self.reconcile_and_rollback_stale_payment(payment_id);
-                (true, false)
-            }
-            InfrastructureFault::ProcessCrashMidFlight => {
-                // Application crash mid-flight: recover projection from committed log and reconcile
-                self.recover_from_crash();
-                self.reconcile_and_rollback_stale_payment(payment_id);
-                (true, false)
-            }
-            _ => {
+            InfrastructureFault::None => {
                 // Normal happy settlement
                 let mut settle_lines = vec![
                     (reserved_liability_acc(), EntryDirection::Debit, Money::new(total)),
@@ -281,6 +269,18 @@ impl ChaosEngine {
                     p.state = FaultPaymentState::Completed;
                 }
                 (true, true)
+            }
+            InfrastructureFault::ProcessCrashMidFlight => {
+                // Application crash mid-flight: recover projection from committed log and reconcile
+                self.recover_from_crash();
+                self.reconcile_and_rollback_stale_payment(payment_id);
+                (true, false)
+            }
+            _ => {
+                // All other faults (timeout, ambiguous response, db connection lost, transaction rollback):
+                // Reconciliation safely detects aborted/stale state and restores reservation to user balance
+                self.reconcile_and_rollback_stale_payment(payment_id);
+                (true, false)
             }
         }
     }
