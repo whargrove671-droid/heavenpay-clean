@@ -1,6 +1,6 @@
 # HavenPay Webhook Trust Boundary & Partner Integration Contract
 
-**Version:** 1.2.0  
+**Version:** 1.3.0  
 **Status:** Canonical Release Standard  
 **Target Audience:** Lightning Service Providers (LSPs), Ramp Partners, Core Integrators, Security Auditors
 
@@ -22,9 +22,9 @@ HavenPay connects to external financial networks (Bitcoin Lightning Network LSPs
        ├─────────────────────────────────────────────────────────────────┤
        │ 1. Timestamp & Replay Validation (|t_now - t_event| <= 300s)    │
        │ 2. Cryptographic HMAC-SHA256 Verification (Constant-Time)       │
-       │ 3. Event Idempotency & Deduplication (X-HavenPay-Event-Id)      │
+       │ 3. Two-Tier Idempotency (72h Fast Cache + Permanent DB Locking) │
        │ 4. Resource & Invoice Binding (Registered Hash & MSAT Check)    │
-       │ 5. Monotonic State Machine Evaluation (No State Regressions)    │
+       │ 5. Monotonic State Machine Evaluation (Terminal Absorbing)      │
        └───────────────────────────────┬─────────────────────────────────┘
                                        │ Verified Event
                                        ▼
@@ -49,7 +49,7 @@ Every partner webhook request dispatched to HavenPay must include the following 
 
 ---
 
-## 3. Cryptographic Signature Verification
+## 3. Cryptographic Signature Verification & Key Rotation
 
 ### 3.1 Signature Scheme
 Signatures are calculated using **HMAC-SHA256** over the concatenated timestamp and raw request body:
@@ -80,21 +80,51 @@ pub fn verify_signature(secret: &[u8], payload: &[u8], timestamp: u64, signature
 }
 ```
 
-### 3.3 Zero-Downtime Key Rotation
-HavenPay supports dual-key verification during partner key rotation windows:
-1. `HAVENPAY__WEBHOOK__PRIMARY_SECRET`: Current active secret key.
-2. `HAVENPAY__WEBHOOK__SECONDARY_SECRET`: Standby/pre-rotation secret key.
-Requests matching either valid secret are accepted during transition.
+### 3.3 Zero-Downtime Secret Rotation Runbook
+
+To enable regular key rotation without service interruption, HavenPay supports a formal **72-hour dual-secret overlapping rotation window**:
+
+```
+Partner System:         Generates Key K2 ────────► Deploys K2 to Production
+                             │                                 │
+HavenPay System:        Registers K2 as Secondary ─────► Promotes K2 to Primary, Revokes K1
+                        (Accepts K1 and K2)
+```
+
+1. **Step 1 — Initiation & Key Provisioning**:
+   The partner or HavenPay Security Officer provisions a new secret key (`K2`). HavenPay configures `K2` as `HAVENPAY__WEBHOOK__SECONDARY_SECRET`.
+2. **Step 2 — Dual-Acceptance Window (48–72 Hours)**:
+   HavenPay verifies incoming signatures against `K1` (Primary). If `K1` fails, it falls back to `K2` (Secondary). A match on either key authorizes the request.
+3. **Step 3 — Partner Cutover & Test Ping**:
+   Partner switches outbound dispatch to sign with `K2`. The partner executes a test ping (`POST /v1/webhooks/ping`) to verify successful verification.
+4. **Step 4 — Promotion & Decommissioning**:
+   HavenPay promotes `K2` to `HAVENPAY__WEBHOOK__PRIMARY_SECRET` and unsets `SECONDARY_SECRET`. Old key `K1` is permanently revoked.
+5. **Emergency Revocation Procedure**:
+   If a secret key compromise is suspected, SRE immediately invokes the emergency revocation endpoint, purging `K1` instantly and enforcing `K2` exclusively within $< 100\text{ms}$.
 
 ---
 
-## 4. Replay & Temporal Boundary Defense
+## 4. Clock Policy & Replay Boundary Defense
 
-1. **Clock Drift Tolerance**:
-   $$|t_{\text{server}} - t_{\text{event}}| \le 300\text{ seconds (5 minutes)}$$
-2. Events with $t_{\text{event}} < t_{\text{server}} - 300$ are rejected as **expired replays**.
-3. Events with $t_{\text{event}} > t_{\text{server}} + 300$ are rejected as **future-dated clock anomalies**.
-4. Rejected temporal events emit structured audit logs: `WEBHOOK_TIMESTAMP_OUT_OF_BOUNDS`.
+### 4.1 NTP Synchronization Standard
+Partner dispatch systems **must** synchronize system clocks using the Network Time Protocol (NTP, RFC 5905) against Stratum 1/2 public time servers (e.g. `time.cloudflare.com`, `pool.ntp.org`) with a maximum allowable drift of $\pm 100\text{ms}$.
+
+### 4.2 Temporal Tolerance Window
+HavenPay applies a strict temporal verification window:
+
+$$|t_{\text{server}} - t_{\text{event}}| \le 300\text{ seconds (5 minutes)}$$
+
+```
+                      t_server - 300s                     t_server + 300s
+  ◄──────────────────────────┼───────────────────┬──────────────┼─────────────────────────►
+       REJECTED              │     ACCEPTED      │ t_server     │       REJECTED
+   (Expired Replay)          │  (Valid Window)   │ (Current)    │ (Future Clock Anomaly)
+```
+
+### 4.3 Rejection Flow & Zero-Mutation Guarantee
+1. If $t_{\text{event}} < t_{\text{server}} - 300$: Request is rejected with `401 Unauthorized` (`ERROR_CODE: WEBHOOK_TIMESTAMP_EXPIRED`).
+2. If $t_{\text{event}} > t_{\text{server}} + 300$: Request is rejected with `401 Unauthorized` (`ERROR_CODE: WEBHOOK_TIMESTAMP_FUTURE`).
+3. **Guaranteed Invariant**: Any event rejected by the clock policy produces strictly zero ledger mutation ($\Delta\text{Ledger} = 0$, $\Delta\text{Reservations} = 0$) and emits a structured telemetry alert.
 
 ---
 
@@ -129,18 +159,44 @@ External providers and network retries can deliver events out of sequence. Haven
 
 ---
 
-## 7. Retries, Idempotency & Dead-Letter Queue (DLQ)
+## 7. Two-Tier Idempotency Architecture & Dead-Letter Queue (DLQ)
 
+HavenPay separates deduplication performance from permanent financial correctness using a **Two-Tier Idempotency Architecture**:
+
+```
+  Inbound Webhook Event
+           │
+           ▼
+  ┌─────────────────────────────────────────────────────────┐
+  │ Tier 1: In-Memory / Redis Idempotency Cache (72 Hours)  │
+  │ • Sub-millisecond deduplication (< 5ms response)        │
+  │ • Immediate 200 OK replay with cached payload           │
+  └────────────────────────┬────────────────────────────────┘
+                           │ (Cache Miss or Cache Expired)
+                           ▼
+  ┌─────────────────────────────────────────────────────────┐
+  │ Tier 2: Durable Database & Ledger Financial Locking     │
+  │ • PostgreSQL UNIQUE(idempotency_key), UNIQUE(hash)      │
+  │ • Atomic journal entry sequence locking                 │
+  │ • Permanent correctness over infinite time horizons      │
+  └─────────────────────────────────────────────────────────┘
+```
+
+### 7.1 Tier 1: High-Performance 72-Hour Deduplication Cache
+- Retains processed `X-HavenPay-Event-Id` records in Redis/memory for **72 hours**.
+- Repeated submissions with the same Event ID return the original cached response with `200 OK` in $< 5\text{ms}$.
+
+### 7.2 Tier 2: Permanent Database-Level Financial Idempotency
+- **Guaranteed Invariant**: The 72-hour cache is strictly an efficiency optimization. Even if a duplicate webhook arrives **6 months or 5 years later** after cache eviction, the underlying database unique constraints (`payment_hash` uniqueness, `journal_entries` idempotency keys) guarantee that no duplicate ledger lines or state transitions can ever be created ($\Delta\text{Ledger} \equiv 0$).
+
+### 7.3 Partner Retry Policy & Dead-Letter Queue (DLQ)
 1. **Partner Retry Policy**:
-   Partners should retry unacknowledged webhooks with exponential backoff:
    - Initial interval: $2\text{ s}$
    - Backoff multiplier: $2.0$
    - Maximum interval: $300\text{ s}$
    - Maximum attempts: $8$
-2. **HavenPay Idempotency Cache**:
-   HavenPay retains processed `X-HavenPay-Event-Id` records for **72 hours**. Repeated submissions with the same Event ID return the original cached response with `200 OK` and zero ledger mutation.
-3. **Dead-Letter Queue (DLQ)**:
-   If a webhook fails due to internal processing errors (e.g. database transient failure) after all retries, the payload is persisted to an append-only, tamper-evident Dead-Letter Queue table (`webhook_dead_letter_queue`) and triggers a **P1 SRE On-Call Alert**.
+2. **Dead-Letter Queue (DLQ)**:
+   If a webhook fails due to internal unrecoverable errors after all retries, the payload is persisted to an append-only, tamper-evident Dead-Letter Queue table (`webhook_dead_letter_queue`) and triggers a **P1 SRE On-Call Alert**.
 
 ---
 
@@ -166,5 +222,6 @@ All webhook interactions generate structured telemetry events adhering to OpenTe
 Any cryptographic failure, timestamp violation, or foreign hash spoof emits a high-priority security alert:
 - `WEBHOOK_SIGNATURE_MISMATCH`
 - `WEBHOOK_TIMESTAMP_EXPIRED`
+- `WEBHOOK_TIMESTAMP_FUTURE`
 - `WEBHOOK_UNMAPPED_RESOURCE`
 - `WEBHOOK_AMOUNT_TAMPERING`
