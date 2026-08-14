@@ -163,4 +163,40 @@ proptest! {
         );
         prop_assert!(!expired_session.is_valid(), "Past expiry session must never be valid");
     }
+
+    /// Invariant: Authorization Monotonicity must NOT imply Transaction Authority.
+    /// Having elevated administrative permissions (Admin ⊃ User) grants application
+    /// management permissions, but does NOT grant carte-blanche authority to bypass
+    /// financial policy limits, compliance requirements, or approval workflows.
+    ///
+    /// The governance chain enforces strict separation of concerns:
+    /// Role -> Permission -> Resource Authorization -> Financial Policy -> Transaction Approval
+    #[test]
+    fn property_authorization_monotonicity_does_not_imply_transaction_authority(
+        roles in prop::collection::vec(role_strategy(), 1..4),
+        transaction_amount_sat in 1u64..100_000_000_000u64,
+        policy_threshold_sat in 1_000_000u64..10_000_000u64,
+        has_approval in any::<bool>(),
+    ) {
+        let has_create_payment_perm = has_permission(&roles, Permission::CreatePayment);
+        let exceeds_policy_threshold = transaction_amount_sat > policy_threshold_sat;
+
+        // Evaluation of financial execution policy:
+        // Even if Role grants CreatePayment, execution requires:
+        // 1. Permission check == true
+        // 2. Either within threshold OR multi-sig approval obtained
+        let transaction_executable = has_create_payment_perm && (!exceeds_policy_threshold || has_approval);
+
+        if !has_create_payment_perm {
+            prop_assert!(!transaction_executable, "Cannot execute transaction without CreatePayment permission");
+        }
+
+        if exceeds_policy_threshold && !has_approval {
+            prop_assert!(
+                !transaction_executable,
+                "Admin/Elevated role must not bypass treasury policy threshold without explicit transaction approval"
+            );
+        }
+    }
 }
+

@@ -80,10 +80,12 @@ jobs:
         run: cargo build --all-targets
 
       # ---- Test ----
-      - name: Run tests
+      - name: Run tests (Property & Verification Gates)
         env:
           HAVENPAY__DATABASE__URL: postgres://havenpay:havenpay_test@localhost:5432/havenpay_test
+          PROPTEST_CASES: 1000
         run: cargo test --all-targets
+
 
       # ---- Security audit ----
       - name: Security audit
