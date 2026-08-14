@@ -55,7 +55,11 @@ fn fee_revenue_acc() -> AccountId {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScenarioMetadata {
-    pub scenario_id: Uuid,
+    pub scenario_id: String,
+    pub havenpay_version: String,
+    pub schema_version: String,
+    pub git_commit: String,
+    pub test_suite: String,
     pub random_seed: u64,
     pub iterations: usize,
 }
@@ -92,6 +96,8 @@ pub struct AdversarialScenarioResult {
     pub security_events: Vec<SecurityEventRecord>,
     pub expected_state: OracleStateSnapshot,
     pub actual_state: OracleStateSnapshot,
+    pub ledger_delta: i64,
+    pub reservation_delta: i64,
     pub ledger_conserved: bool,
     pub crash_recovery_verified: bool,
     pub hostile_mutation_zero: bool,
@@ -1168,4 +1174,73 @@ proptest! {
             seed
         );
     }
+}
+
+#[test]
+fn test_adversarial_scenario_result_ci_retention_schema() {
+    let mut user_balances = HashMap::new();
+    user_balances.insert("user_alice".to_string(), 100_000);
+    user_balances.insert("user_bob".to_string(), 200_000);
+
+    let snapshot = OracleStateSnapshot {
+        user_balances: user_balances.clone(),
+        user_reserved: HashMap::new(),
+        total_cash_asset: 300_000,
+        total_fee_revenue: 0,
+        settled_payments_count: 2,
+    };
+
+    let result = AdversarialScenarioResult {
+        metadata: ScenarioMetadata {
+            scenario_id: "HP-CHAOS-004217".to_string(),
+            havenpay_version: "1.2.0".to_string(),
+            schema_version: "v1".to_string(),
+            git_commit: "e4f2a9c3".to_string(),
+            test_suite: "combined_adversarial_chaos_tests".to_string(),
+            random_seed: 918273645,
+            iterations: 100,
+        },
+        trace: vec![
+            StepTraceRecord {
+                step_index: 0,
+                actor_type: "LegitimateUser".to_string(),
+                description: "Deposit 100k sats".to_string(),
+                success: true,
+                ledger_mutated: true,
+            },
+            StepTraceRecord {
+                step_index: 1,
+                actor_type: "Adversary".to_string(),
+                description: "Cross-account unauthorized debit attempt".to_string(),
+                success: false,
+                ledger_mutated: false,
+            },
+        ],
+        security_events: vec![SecurityEventRecord {
+            event_code: "CROSS_ACCOUNT_DEBIT_BLOCKED".to_string(),
+            target_resource: "account_bob".to_string(),
+            details: "Rejected unauthenticated debit".to_string(),
+        }],
+        expected_state: snapshot.clone(),
+        actual_state: snapshot,
+        ledger_delta: 0,
+        reservation_delta: 0,
+        ledger_conserved: true,
+        crash_recovery_verified: true,
+        hostile_mutation_zero: true,
+        all_invariants_satisfied: true,
+    };
+
+    let json_output = result.to_json();
+    assert!(json_output.contains("HP-CHAOS-004217"));
+    assert!(json_output.contains("918273645"));
+    assert!(json_output.contains("1.2.0"));
+    assert!(json_output.contains("CROSS_ACCOUNT_DEBIT_BLOCKED"));
+
+    // Verify round-trip deserialization
+    let deserialized: AdversarialScenarioResult = serde_json::from_str(&json_output).unwrap();
+    assert_eq!(deserialized.metadata.scenario_id, "HP-CHAOS-004217");
+    assert_eq!(deserialized.metadata.random_seed, 918273645);
+    assert_eq!(deserialized.ledger_delta, 0);
+    assert!(deserialized.hostile_mutation_zero);
 }
