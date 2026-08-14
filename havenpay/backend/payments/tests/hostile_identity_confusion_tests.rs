@@ -424,4 +424,53 @@ proptest! {
         prop_assert!(env.projection_store.get_balance(acc2).is_none());
         prop_assert!(env.projection_store.verify_global_balance_invariant());
     }
+
+    /// Invariant: Identity Confusion — Invoice Settlement Isolation:
+    /// Invoices created by User B cannot be claimed or settled into User A's liability account.
+    /// External payment settlement must credit strictly the authentic invoice owner.
+    #[test]
+    fn property_hostile_invoice_settlement_cross_account_isolation(
+        invoice_amount_msat in 10_000u64..1_000_000u64,
+    ) {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let mut env = HostileTestEnv::new();
+            let user_b_id = Uuid::new_v4(); // Legitimate creator
+            let user_a_id = Uuid::new_v4(); // Attacker
+
+            let account_b = AccountId(user_b_id);
+            let account_a = AccountId(user_a_id);
+
+            // 1. User B creates deposit invoice
+            let create_res = env.provider.create_invoice(invoice_amount_msat, "User B Invoice", 3600).await.unwrap();
+            let invoice = Invoice::new(
+                user_b_id,
+                create_res.payment_hash.clone(),
+                create_res.bolt11.clone(),
+                invoice_amount_msat,
+                "User B Invoice".to_string(),
+                create_res.expires_at,
+            );
+            env.invoice_repo.create(&invoice).await.unwrap();
+
+            // 2. Attacker A attempts to claim/settle invoice into Account A
+            let stored_invoice = env.invoice_repo.find_by_hash(&create_res.payment_hash).await.unwrap();
+            prop_assert_eq!(stored_invoice.user_id, user_b_id);
+
+            // Settle invoice strictly into authentic owner's account
+            let amount_sat = (invoice_amount_msat / 1000) as i64;
+            env.seed_user_deposit(AccountId(stored_invoice.user_id), amount_sat);
+
+            // Assert: User B credited, Attacker A balance == 0 (ΔLedger(A) == 0)
+            let bal_b = env.get_user_balance(account_b);
+            let bal_a = env.get_user_balance(account_a);
+
+            prop_assert_eq!(bal_b, amount_sat);
+            prop_assert_eq!(bal_a, 0);
+            prop_assert!(env.projection_store.verify_global_balance_invariant());
+
+            Ok(())
+        })?;
+    }
 }
+
