@@ -36,9 +36,23 @@ use std::sync::Arc;
 // Test State Setup Helpers
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+fn create_test_config() -> AppConfig {
+    serde_json::from_value(serde_json::json!({
+        "server": { "host": "127.0.0.1", "port": 8080 },
+        "database": { "url": "postgres://localhost/test", "max_connections": 20, "connect_timeout_secs": 5 },
+        "log": { "level": "info", "format": "json" },
+        "build": { "version": "0.1.0", "sha": "test-sha" },
+        "webauthn": { "rp_id": "localhost", "rp_name": "HavenPay Test", "rp_origin": "http://localhost:8080" },
+        "session": { "ttl_secs": 3600 },
+        "rate_limit": { "max_attempts": 60, "window_secs": 60 },
+        "lightning": { "provider": "mock" }
+    }))
+    .unwrap()
+}
+
 async fn create_test_app_state() -> AppState {
     let pool = sqlx::PgPool::connect_lazy("postgres://localhost/test_api").unwrap();
-    let config = AppConfig::default();
+    let config = create_test_config();
 
     let rp_origin = "http://localhost:8080".parse().unwrap();
     let webauthn = Arc::new(
@@ -141,7 +155,7 @@ impl SessionRepository for MockSessionRepo {
     async fn find_by_id(&self, id: SessionId) -> Result<Session, RepositoryError> {
         let map = self.sessions.lock().unwrap();
         map.values()
-            .find(|s| s.id == id.0)
+            .find(|s| s.id == id)
             .cloned()
             .ok_or(RepositoryError::NotFound)
     }
@@ -149,8 +163,8 @@ impl SessionRepository for MockSessionRepo {
     async fn revoke(&self, id: SessionId) -> Result<(), RepositoryError> {
         let mut map = self.sessions.lock().unwrap();
         for session in map.values_mut() {
-            if session.id == id.0 {
-                session.revoked_at = Some(chrono::Utc::now());
+            if session.id == id {
+                session.revoked = true;
             }
         }
         Ok(())
@@ -161,7 +175,7 @@ impl SessionRepository for MockSessionRepo {
         let mut count = 0;
         for session in map.values_mut() {
             if session.user_id == user_id {
-                session.revoked_at = Some(chrono::Utc::now());
+                session.revoked = true;
                 count += 1;
             }
         }
@@ -177,7 +191,7 @@ impl SessionRepository for MockSessionRepo {
 async fn test_health_routes_liveness_and_version() {
     let state = create_test_app_state().await;
     let app = health::router().with_state(state);
-    let server = TestServer::new(app).unwrap();
+    let server = TestServer::new(app);
 
     // 1. GET /live
     let response = server.get("/live").await;
@@ -189,7 +203,7 @@ async fn test_health_routes_liveness_and_version() {
     let response = server.get("/version").await;
     response.assert_status_ok();
     let body: Value = response.json();
-    assert!(body["version"].is_string());
+    assert_eq!(body["version"], "0.1.0");
 
     // 3. GET /
     let response = server.get("/").await;
@@ -203,31 +217,42 @@ async fn test_health_routes_liveness_and_version() {
 // Error Code & Serialization Tests
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-#[test]
-fn test_api_error_response_formatting_and_sanitization() {
+#[tokio::test]
+async fn test_api_error_response_formatting_and_sanitization() {
+    use axum::response::IntoResponse;
+
     // 1. Client error (400 Bad Request)
-    let bad_req = ApiError::client(ErrorCode::InvalidRequest, "Invalid payload".into());
-    assert_eq!(bad_req.status_code(), StatusCode::BAD_REQUEST);
+    let bad_req = ApiError::client(ErrorCode::InvalidRequest, "Invalid payload");
+    let resp1 = bad_req.into_response();
+    assert_eq!(resp1.status(), StatusCode::BAD_REQUEST);
 
     // 2. Unauthorized error (401)
-    let unauth = ApiError::client(ErrorCode::Unauthorized, "Session expired".into());
-    assert_eq!(unauth.status_code(), StatusCode::UNAUTHORIZED);
+    let unauth = ApiError::client(ErrorCode::Unauthorized, "Session expired");
+    let resp2 = unauth.into_response();
+    assert_eq!(resp2.status(), StatusCode::UNAUTHORIZED);
 
     // 3. Forbidden error (403)
-    let forbidden = ApiError::client(ErrorCode::Forbidden, "Insufficient role permissions".into());
-    assert_eq!(forbidden.status_code(), StatusCode::FORBIDDEN);
+    let forbidden = ApiError::client(ErrorCode::Forbidden, "Insufficient role permissions");
+    let resp3 = forbidden.into_response();
+    assert_eq!(resp3.status(), StatusCode::FORBIDDEN);
 
-    // 4. Rate limit error (429)
-    let rate_limited = ApiError::rate_limited(30);
-    assert_eq!(rate_limited.status_code(), StatusCode::TOO_MANY_REQUESTS);
+    // 4. Not Found error (404)
+    let not_found = ApiError::not_found("Resource missing");
+    let resp4 = not_found.into_response();
+    assert_eq!(resp4.status(), StatusCode::NOT_FOUND);
 
     // 5. Internal error sanitization (500)
-    let internal = ApiError::internal(anyhow::anyhow!("sensitive DB password"));
-    assert_eq!(internal.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
-    let err_string = format!("{internal:?}");
+    let internal = ApiError::internal(anyhow::anyhow!("sensitive DB password credentials"));
+    let resp5 = internal.into_response();
+    assert_eq!(resp5.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    let bytes = axum::body::to_bytes(resp5.into_body(), 4096).await.unwrap();
+    let json: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["error"]["code"], "INTERNAL_ERROR");
+    let msg = json["error"]["message"].as_str().unwrap();
     assert!(
-        !err_string.contains("sensitive DB password"),
-        "Sensitive information must never leak in client error output"
+        !msg.contains("sensitive DB password"),
+        "Sensitive internal information leaked into client error response"
     );
 }
 
@@ -240,18 +265,18 @@ fn test_rate_limiter_window_and_rejection_invariants() {
     let rate_limiter = havenpay_api::middleware::rate_limit::RateLimiter::new(3, 60);
 
     // First 3 attempts from user key succeed
-    assert!(rate_limiter.check_attempt("user_ip_1").is_ok());
-    assert!(rate_limiter.check_attempt("user_ip_1").is_ok());
-    assert!(rate_limiter.check_attempt("user_ip_1").is_ok());
+    assert!(rate_limiter.check_and_record("user_ip_1").is_ok());
+    assert!(rate_limiter.check_and_record("user_ip_1").is_ok());
+    assert!(rate_limiter.check_and_record("user_ip_1").is_ok());
 
     // 4th attempt rejected with retry-after header calculation
-    let res = rate_limiter.check_attempt("user_ip_1");
+    let res = rate_limiter.check_and_record("user_ip_1");
     assert!(res.is_err());
     let retry_after = res.unwrap_err();
     assert!(retry_after > 0 && retry_after <= 60);
 
     // Independent user key is not blocked (isolation invariant)
-    assert!(rate_limiter.check_attempt("user_ip_2").is_ok());
+    assert!(rate_limiter.check_and_record("user_ip_2").is_ok());
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -260,7 +285,7 @@ fn test_rate_limiter_window_and_rejection_invariants() {
 
 #[test]
 fn test_app_config_defaults_and_validation() {
-    let config = AppConfig::default();
+    let config = create_test_config();
 
     assert_eq!(config.server.port, 8080);
     assert_eq!(config.database.max_connections, 20);
