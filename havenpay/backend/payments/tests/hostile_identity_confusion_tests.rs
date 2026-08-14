@@ -43,18 +43,17 @@ struct HostileMockProvider {
 impl LightningProvider for HostileMockProvider {
     async fn get_node_info(&self) -> Result<NodeInfo, ProviderError> {
         Ok(NodeInfo {
-            pubkey: "02hostile0000000000000000000000000000000000000000000000000000000000".to_string(),
+            node_id: "02hostile0000000000000000000000000000000000000000000000000000000000".to_string(),
             alias: "HostileTestNode".to_string(),
+            num_channels: 10,
             block_height: 850_000,
-            synced_to_chain: true,
-            num_active_channels: 10,
         })
     }
 
     async fn create_invoice(
         &self,
         amount_msat: u64,
-        description: &str,
+        _description: &str,
         expiry_secs: u32,
     ) -> Result<CreateInvoiceResult, ProviderError> {
         let mut count = self.call_count.lock().unwrap();
@@ -73,7 +72,6 @@ impl LightningProvider for HostileMockProvider {
     async fn pay_invoice(
         &self,
         _bolt11: &str,
-        _max_fee_msat: Option<u64>,
     ) -> Result<PayInvoiceResult, ProviderError> {
         Ok(PayInvoiceResult {
             payment_hash: "mock_paid_hash".to_string(),
@@ -407,7 +405,7 @@ proptest! {
             -1_000_000i64..0i64,
         ],
     ) {
-        let mut env = HostileTestEnv::new();
+        let env = HostileTestEnv::new();
         let acc1 = AccountId(Uuid::new_v4());
         let acc2 = AccountId(Uuid::new_v4());
 
