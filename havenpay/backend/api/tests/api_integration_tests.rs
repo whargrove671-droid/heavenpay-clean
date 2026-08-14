@@ -51,7 +51,10 @@ fn create_test_config() -> AppConfig {
 }
 
 async fn create_test_app_state() -> AppState {
-    let pool = sqlx::PgPool::connect_lazy("postgres://localhost/test_api").unwrap();
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .acquire_timeout(std::time::Duration::from_millis(100))
+        .connect_lazy("postgres://127.0.0.1:1/test_api")
+        .unwrap();
     let config = create_test_config();
 
     let rp_origin = "http://localhost:8080".parse().unwrap();
