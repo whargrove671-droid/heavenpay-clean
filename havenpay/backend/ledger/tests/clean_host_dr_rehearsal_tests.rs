@@ -14,7 +14,7 @@
 use havenpay_ledger::{
     domain::{
         account::AccountId,
-        entry::{EntryDirection, JournalEntry},
+        entry::EntryDirection,
         money::Money,
     },
     projections::{BalanceProjectionStore, LedgerEvent},
@@ -260,7 +260,10 @@ impl HavenPayNodeHost {
 
         let mut total_liabilities = 0i64;
         for acc in self.accounts.keys() {
-            if *acc != asset_clearing_acc() && *acc != fee_revenue_acc() {
+            if *acc != asset_clearing_acc()
+                && *acc != fee_revenue_acc()
+                && *acc != reserved_liability_acc()
+            {
                 total_liabilities += self.get_user_available_balance(*acc);
             }
         }

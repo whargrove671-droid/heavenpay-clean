@@ -98,6 +98,19 @@ pub struct AdversarialScenarioResult {
     pub all_invariants_satisfied: bool,
 }
 
+impl AdversarialScenarioResult {
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_string())
+    }
+
+    pub fn save_ci_artifact(&self, file_path: &str) -> std::io::Result<()> {
+        if let Some(parent) = std::path::Path::new(file_path).parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(file_path, self.to_json())
+    }
+}
+
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 2. Independent Reference Model (The Canonical Oracle)
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

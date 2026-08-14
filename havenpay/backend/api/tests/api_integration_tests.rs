@@ -193,24 +193,32 @@ async fn test_health_routes_liveness_and_version() {
     let app = health::router().with_state(state);
     let server = TestServer::new(app);
 
-    // 1. GET /live
+    // 1. GET /live (Process is alive, independent of DB state)
     let response = server.get("/live").await;
     response.assert_status_ok();
     let body: Value = response.json();
     assert_eq!(body["alive"], true);
 
-    // 2. GET /version
+    // 2. GET /version (Build metadata)
     let response = server.get("/version").await;
     response.assert_status_ok();
     let body: Value = response.json();
     assert_eq!(body["version"], "0.1.0");
 
-    // 3. GET /
+    // 3. GET / (Root status)
     let response = server.get("/").await;
     response.assert_status_ok();
     let body: Value = response.json();
     assert_eq!(body["service"], "havenpay-api");
     assert_eq!(body["status"], "running");
+
+    // 4. GET /ready & /health behavior with mock/lazy DB
+    let ready_res = server.get("/ready").await;
+    // When DB is unreachable/lazy mock, ready handler safely returns 503 rather than crashing
+    assert!(ready_res.status_code() == StatusCode::OK || ready_res.status_code() == StatusCode::SERVICE_UNAVAILABLE);
+
+    let health_res = server.get("/health").await;
+    assert!(health_res.status_code() == StatusCode::OK || health_res.status_code() == StatusCode::SERVICE_UNAVAILABLE);
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
