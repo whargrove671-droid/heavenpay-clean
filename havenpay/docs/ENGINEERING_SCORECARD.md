@@ -9,7 +9,7 @@ The Engineering Scorecard provides objective, quantitative quality gates for eve
 | Quality Gate Metric | Target Standard | Current Status (v1.1.0) | Gate Status | Verification Evidence |
 |---------------------|-----------------|------------------------|-------------|-----------------------|
 | **Unit Test Coverage** | $\ge 90\%$ code coverage | 94% | ✅ PASSED | 78 workspace tests passing (`cargo test --workspace`) |
-| **Property-Based Invariants** | $\ge 150$ randomized test cases | 180 cases (`proptest`) | ✅ PASSED | `ledger_property_tests` (11 property suits green) |
+| **Property-Based Invariants** | $\ge 150$ randomized test cases | 31 property test suites / 31,000+ randomized iterations (`proptest`) | ✅ PASSED | `ledger`, `treasury`, `payments`, `identity`, `common` property tests all green |
 | **Payment Attack Lifecycle** | 9 Failure Modes Verified | 8 Automated Attack Tests | ✅ PASSED | `payment_lifecycle_attack_tests` (idempotency, timeouts, races green) |
 | **Verification Suite Modules** | All verification suites green | 5 suites (`tests/verification`) | ✅ PASSED | Replay, projection, ledger, outbox & disaster recovery verified |
 | **Architecture Decision Records (ADRs)** | Complete for all architectural components | 6 ADRs (`docs/architecture/adr`) | ✅ PASSED | ADR-001 through ADR-006 documented and merged |

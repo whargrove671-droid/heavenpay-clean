@@ -1,8 +1,26 @@
-# Property-Based Tests Directory (`tests/property`)
+# HavenPay Property-Based Testing Suite (`tests/property`)
 
-Contains property-based testing suites leveraging `proptest` to test mathematical invariants, ordering independence, and state symmetry across randomized inputs.
+Comprehensive property-based testing suites powered by [`proptest`](https://crates.io/crates/proptest) (executing $\ge 1000$ randomized fuzz permutations per property test case) to prove system invariants across core domains.
 
-## Key Properties Tested
-- `SUM(debits) == SUM(credits)` across arbitrary account graphs.
-- Rejection of unbalanced or non-positive transactions.
-- Equivalence of incremental projection application vs full event replay.
+---
+
+## Workspace Property Test Coverage Matrix
+
+| Domain / Crate | Test Suite File | Properties Verified |
+| :--- | :--- | :--- |
+| **`havenpay-ledger`** | [`ledger_property_tests.rs`](file:///c:/Users/Diamond/.antigravity/heavenpay-clean/havenpay/backend/ledger/tests/ledger_property_tests.rs) | • Double-Entry Zero-Sum Invariant ($\sum \text{debits} == \sum \text{credits}$)<br>• Rejection of unbalanced or non-positive transactions<br>• CQRS replay state identity vs incremental streaming<br>• Reversal balance cancellation symmetry ($T + \text{Rev}(T) = 0$)<br>• Multi-account fan-out distribution<br>• Commutative transaction order preservation<br>• Snapshot restoration state equality<br>• Sequence-filtered replay consistency |
+| **`havenpay-treasury`** | [`treasury_property_tests.rs`](file:///c:/Users/Diamond/.antigravity/heavenpay-clean/havenpay/backend/treasury/tests/treasury_property_tests.rs) | • Fee upper-bound invariant ($0 \le \text{fee} \le \text{principal}$)<br>• Principal decomposition invariant ($\text{fee} + \text{net} == \text{principal}$)<br>• 1.00% standard fee (100 bps) minor-unit exactness<br>• Non-decreasing fee calculation monotonicity ($A_1 \le A_2 \implies \text{fee}(A_1) \le \text{fee}(A_2)$)<br>• Interval matching partition soundness ($[min, max]$)<br>• Approval request initialization state invariants |
+| **`havenpay-payments`** | [`payment_property_tests.rs`](file:///c:/Users/Diamond/.antigravity/heavenpay-clean/havenpay/backend/payments/tests/payment_property_tests.rs) | • Lightning millisatoshi-to-satoshi unit decomposition $((\text{msat}/1000)\times 1000 + (\text{msat}\% 1000) == \text{msat})$<br>• Outgoing settlement additive cost consistency<br>• Invoice initial state machine invariants (`Pending`, unsettled timestamp)<br>• Outbound payment state machine invariants (`Pending`, 0 fee initial)<br>• InvoiceStatus string serialization bijective roundtrip |
+| **`havenpay-identity`** | [`identity_property_tests.rs`](file:///c:/Users/Diamond/.antigravity/heavenpay-clean/havenpay/backend/identity/tests/identity_property_tests.rs) | • Role::Admin permission subsumption ($P(\text{Admin}) \supseteq P(\text{User})$)<br>• RBAC permission lattice monotonicity ($P(A) \subseteq P(A \cup B)$)<br>• RBAC permission idempotency ($P(\{r, r\}) == P(\{r\})$)<br>• Empty role zero-privilege principle ($P(\emptyset) == \emptyset$)<br>• User lifecycle state transitions (`Pending` $\to$ `Active`, single activation guarantee)<br>• Session validity threshold & revocation boundary invariants |
+| **`havenpay-common`** | [`common_property_tests.rs`](file:///c:/Users/Diamond/.antigravity/heavenpay-clean/havenpay/backend/common/tests/common_property_tests.rs) | • API ErrorCode HTTP status bounds ($400 \le \text{status} \le 599$)<br>• ErrorCode serde bijective serialization roundtrip<br>• Domain Event metadata lineage & causation preservation<br>• IdempotencyRecord payload & cache header integrity preservation |
+
+---
+
+## Running Property Tests
+
+To execute all property test suites across the workspace:
+
+```bash
+cd havenpay/backend
+cargo test --test "*property_tests"
+```
