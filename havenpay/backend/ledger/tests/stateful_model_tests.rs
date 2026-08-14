@@ -190,6 +190,12 @@ pub struct HavenPaySystemEngine {
     pub sequence: i64,
 }
 
+impl Default for HavenPaySystemEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl HavenPaySystemEngine {
     pub fn new() -> Self {
         Self {
