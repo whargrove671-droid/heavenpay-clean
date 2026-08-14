@@ -35,7 +35,7 @@ proptest! {
         code in error_code_strategy(),
     ) {
         let status = code.http_status();
-        prop_assert!(status >= 400 && status <= 599, "HTTP status {} must be between 400 and 599", status);
+        prop_assert!((400..=599).contains(&status), "HTTP status {} must be between 400 and 599", status);
     }
 
     /// Invariant: ErrorCode JSON serialization roundtrip produces the identical ErrorCode.
