@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc feb8023c6c85b99cf07966877b3610965b3d929631c56c8e1eb86280cce19ac1 # shrinks to actions = [LegitimateDeposit { user_idx: 2, amount: 53519 }, LegitimateComplete { payment_id: 00000000-0000-0000-0000-000000000000 }, LegitimateDeposit { user_idx: 0, amount: 1000 }, HostileCrossAccountDebit { attacker_idx: 0, victim_idx: 2, amount: 1000 }, LegitimateDeposit { user_idx: 0, amount: 1000 }, LegitimateDeposit { user_idx: 0, amount: 1000 }, LegitimateDeposit { user_idx: 0, amount: 1000 }, LegitimateDeposit { user_idx: 0, amount: 1000 }, HostileNegativeAmountInjection { user_idx: 0, negative_amount: -6 }, LegitimateReverse { payment_id: 114247fd-c0c2-2f1d-6db9-d7117d5e9601 }], seed = 14276096714732391157
