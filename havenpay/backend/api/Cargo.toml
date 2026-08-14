@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 description = "HavenPay API server — routing, validation, middleware, and health endpoints"
 
+[lib]
+name = "havenpay_api"
+path = "src/lib.rs"
+
 [[bin]]
 name = "havenpay-api"
 path = "src/main.rs"
