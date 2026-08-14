@@ -42,3 +42,5 @@ hex = { workspace = true }
 
 [dev-dependencies]
 axum-test = "21"
+proptest = { workspace = true }
+
