@@ -1,6 +1,6 @@
 # HavenPay Production Observability, Metrics & Alerting Framework
 
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Status:** Canonical SRE Standard  
 **Target Audience:** Site Reliability Engineers (SRE), Platform Operations, Security Operations Center (SOC)
 
@@ -39,7 +39,17 @@ HavenPay implements comprehensive, multi-layered telemetry based on the **OpenTe
 | `havenpay_dead_letter_queue_size` | `Gauge` | Unprocessed webhook payloads in dead-letter table | `0` |
 | `havenpay_outbox_publisher_lag_seconds` | `Gauge` | Latency between journal entry commit and event outbox publication | $< 0.1\text{ s}$ ($p_{95}$) |
 
-### 2.2 Security Boundary & Webhook Metrics
+### 2.2 Operational Latency & Provider Error SLIs (New)
+
+| Metric Name | Type | Description | Target / Threshold |
+|-------------|------|-------------|--------------------|
+| `havenpay_payment_completion_latency_seconds` | `Histogram` | End-to-end payment settlement latency ($p_{50}, p_{95}, p_{99}$) | $p_{95} < 2.0\text{ s}$, $p_{99} < 5.0\text{ s}$ |
+| `havenpay_provider_error_total` | `Counter` | LSP errors labeled by `failure_class` (`definitive`, `ambiguous_timeout`, `network_disconnect`) | Spike alert $> 5\text{ / min}$ |
+| `havenpay_reconciliation_duration_seconds` | `Histogram` | Duration of automated platform-wide double-entry reconciliation audit | $< 10.0\text{ s}$ |
+| `havenpay_reconciliation_last_success_timestamp` | `Gauge` | Unix epoch of last successful zero-variance reconciliation audit | Must run at least every $24\text{ hours}$ |
+| `havenpay_idempotency_conflicts_total` | `Counter` | Request deduplications labeled by `source` (`client_retry`, `provider_duplicate`, `replay_attack`) | Early warning for retry storms |
+
+### 2.3 Security Boundary & Webhook Metrics
 
 | Metric Name | Type | Description | Alert Condition |
 |-------------|------|-------------|-----------------|
@@ -59,9 +69,12 @@ HavenPay implements comprehensive, multi-layered telemetry based on the **OpenTe
 │ Severity│ Alert Rule                       │ Trigger Condition     │ Response Action      │
 ├─────────┼──────────────────────────────────┼───────────────────────┼──────────────────────┤
 │ **P1**  │ `LedgerSolvencyVarianceDetected` │ `variance != 0`       │ Page SRE + Freeze Out│
+│ **P1**  │ `ReconciliationStalled`          │ `time() - last_run>86k`│ Page SRE + Run Audit │
 │ **P1**  │ `DeadLetterQueueNotEmpty`        │ `dlq_size > 0`        │ Page SRE + Investigate│
 │ **P1**  │ `DatabasePoolExhaustion`         │ `active_conns == max` │ Page SRE + Scale Pool│
 │ **P2**  │ `PaymentStuckInPending`          │ `stuck_pending > 0`   │ Notify Support/LSP   │
+│ **P2**  │ `ProviderAmbiguousTimeoutSpike`  │ `ambiguous > 3/min`   │ Escalate to LSP      │
+│ **P2**  │ `IdempotencyConflictStorm`       │ `conflicts > 50/min`  │ Rate-Limit Inspection│
 │ **P2**  │ `WebhookSecurityAttackSpike`     │ `sig_failures > 5/min`│ Notify SOC / IP Block│
 │ **P2**  │ `APIHighErrorRate5xx`            │ `5xx_rate > 1%`       │ SRE Slack Alert      │
 └─────────┴──────────────────────────────────┴───────────────────────┴──────────────────────┘
@@ -83,15 +96,25 @@ groups:
           summary: "CRITICAL: Double-entry ledger solvency variance detected!"
           description: "Ledger variance is {{ $value }} sats. Immediate financial investigation required."
 
-      - alert: DeadLetterQueueNotEmpty
-        expr: havenpay_dead_letter_queue_size > 0
-        for: 1m
+      - alert: ReconciliationStalled
+        expr: (time() - havenpay_reconciliation_last_success_timestamp) > 86400
+        for: 5m
         labels:
           severity: critical
           priority: P1
         annotations:
-          summary: "Unprocessed financial events detected in Dead-Letter Queue"
-          description: "{{ $value }} webhook payloads failed processing and require manual review."
+          summary: "CRITICAL: Solvency reconciliation audit has not completed in > 24 hours"
+          description: "Reconciliation engine may be stalled. Immediate operator intervention required."
+
+      - alert: ProviderAmbiguousTimeoutSpike
+        expr: rate(havenpay_provider_error_total{failure_class="ambiguous_timeout"}[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          priority: P2
+        annotations:
+          summary: "Provider ambiguous payment timeouts detected"
+          description: "Outbound payments encountering LSP timeouts; funds locked in reservation pending settlement."
 ```
 
 ---
