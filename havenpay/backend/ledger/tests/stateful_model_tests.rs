@@ -175,10 +175,18 @@ impl ReferenceModel {
 // 2. HavenPay System State Machine & Double-Entry Execution Engine
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+#[derive(Debug, Clone)]
+pub struct SystemPaymentRecord {
+    pub account_id: AccountId,
+    pub amount: i64,
+    pub fee: i64,
+    pub state: PaymentState,
+}
+
 pub struct HavenPaySystemEngine {
     pub projection_store: BalanceProjectionStore,
     pub event_log: Vec<LedgerEvent>,
-    pub pending_payments: HashMap<Uuid, (AccountId, i64, i64, bool)>, // (account_id, amount, fee, is_settled)
+    pub payments: HashMap<Uuid, SystemPaymentRecord>,
     pub sequence: i64,
 }
 
@@ -187,7 +195,7 @@ impl HavenPaySystemEngine {
         Self {
             projection_store: BalanceProjectionStore::new(),
             event_log: Vec::new(),
-            pending_payments: HashMap::new(),
+            payments: HashMap::new(),
             sequence: 0,
         }
     }
@@ -238,7 +246,7 @@ impl HavenPaySystemEngine {
     }
 
     pub fn reserve(&mut self, payment_id: Uuid, account_id: AccountId, amount: i64, fee: i64) -> bool {
-        if amount <= 0 || fee < 0 || self.pending_payments.contains_key(&payment_id) {
+        if amount <= 0 || fee < 0 || self.payments.contains_key(&payment_id) {
             return false;
         }
 
@@ -257,7 +265,15 @@ impl HavenPaySystemEngine {
         let entry = JournalEntry::create(Uuid::new_v4(), "Payment Reserve".to_string(), lines);
         if let Ok(entry) = entry {
             self.record_entry(entry);
-            self.pending_payments.insert(payment_id, (account_id, amount, fee, false));
+            self.payments.insert(
+                payment_id,
+                SystemPaymentRecord {
+                    account_id,
+                    amount,
+                    fee,
+                    state: PaymentState::Pending,
+                },
+            );
             true
         } else {
             false
@@ -265,10 +281,10 @@ impl HavenPaySystemEngine {
     }
 
     pub fn complete(&mut self, payment_id: Uuid) -> bool {
-        if let Some((_account_id, amount, fee, is_settled)) = self.pending_payments.get_mut(&payment_id) {
-            if !*is_settled {
-                let total_deduction = *amount + *fee;
-                *is_settled = true;
+        if let Some(payment) = self.payments.get_mut(&payment_id) {
+            if payment.state == PaymentState::Pending {
+                let total_deduction = payment.amount + payment.fee;
+                payment.state = PaymentState::Completed;
 
                 // Double-entry settlement:
                 // Debit Reserved Liability (total_deduction)
@@ -276,10 +292,10 @@ impl HavenPaySystemEngine {
                 // Credit Fee Revenue (fee)
                 let mut lines = vec![
                     (reserved_liability_acc(), EntryDirection::Debit, Money::new(total_deduction)),
-                    (asset_clearing_acc(), EntryDirection::Credit, Money::new(*amount)),
+                    (asset_clearing_acc(), EntryDirection::Credit, Money::new(payment.amount)),
                 ];
-                if *fee > 0 {
-                    lines.push((fee_revenue_acc(), EntryDirection::Credit, Money::new(*fee)));
+                if payment.fee > 0 {
+                    lines.push((fee_revenue_acc(), EntryDirection::Credit, Money::new(payment.fee)));
                 }
 
                 let entry = JournalEntry::create(Uuid::new_v4(), "Payment Complete".to_string(), lines);
@@ -293,15 +309,16 @@ impl HavenPaySystemEngine {
     }
 
     pub fn fail(&mut self, payment_id: Uuid) -> bool {
-        if let Some((account_id, amount, fee, is_settled)) = self.pending_payments.remove(&payment_id) {
-            if !is_settled {
-                let total_deduction = amount + fee;
+        if let Some(payment) = self.payments.get_mut(&payment_id) {
+            if payment.state == PaymentState::Pending {
+                let total_deduction = payment.amount + payment.fee;
+                payment.state = PaymentState::Failed;
 
                 // Double-entry rollback:
                 // Debit Reserved Liability, Credit User Liability
                 let lines = vec![
                     (reserved_liability_acc(), EntryDirection::Debit, Money::new(total_deduction)),
-                    (account_id, EntryDirection::Credit, Money::new(total_deduction)),
+                    (payment.account_id, EntryDirection::Credit, Money::new(total_deduction)),
                 ];
 
                 let entry = JournalEntry::create(Uuid::new_v4(), "Payment Fail Rollback".to_string(), lines);
@@ -315,13 +332,15 @@ impl HavenPaySystemEngine {
     }
 
     pub fn reverse(&mut self, payment_id: Uuid) -> bool {
-        if let Some((account_id, amount, _fee, is_settled)) = self.pending_payments.get(&payment_id) {
-            if *is_settled {
+        if let Some(payment) = self.payments.get_mut(&payment_id) {
+            if payment.state == PaymentState::Completed {
+                payment.state = PaymentState::Reversed;
+
                 // Double-entry payment reversal:
                 // Debit Asset Clearing, Credit User Liability
                 let lines = vec![
-                    (asset_clearing_acc(), EntryDirection::Debit, Money::new(*amount)),
-                    (*account_id, EntryDirection::Credit, Money::new(*amount)),
+                    (asset_clearing_acc(), EntryDirection::Debit, Money::new(payment.amount)),
+                    (payment.account_id, EntryDirection::Credit, Money::new(payment.amount)),
                 ];
 
                 let entry = JournalEntry::create(Uuid::new_v4(), "Payment Reversal".to_string(), lines);
