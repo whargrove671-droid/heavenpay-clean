@@ -8,8 +8,9 @@ The Engineering Scorecard provides objective, quantitative quality gates for eve
 
 | Quality Gate Metric | Target Standard | Current Status (v1.1.0) | Gate Status | Verification Evidence |
 |---------------------|-----------------|------------------------|-------------|-----------------------|
-| **Unit Test Coverage** | $\ge 90\%$ code coverage | 94% | ✅ PASSED | 78 workspace tests passing (`cargo test --workspace`) |
-| **Property-Based Financial Integrity Gate** | • All critical invariants pass<br>• $\ge 1,000$ randomized executions/property<br>• 0 reproducible counterexamples<br>• Deterministic failure replay<br>• CI-enforced (`PROPTEST_CASES=1000`) | 35 property test suites / 35,000+ randomized iterations (`proptest`) | ✅ PASSED | `ledger`, `treasury`, `payments`, `identity`, `common` property tests passing with 1,000 cases in CI |
+| **Financial Domain Integrity Gate** | • All critical invariants pass<br>• $\ge 1,000$ randomized executions/property<br>• 0 reproducible counterexamples<br>• Deterministic failure replay<br>• CI-enforced (`PROPTEST_CASES=1000`) | 38 property test suites / 38,000+ randomized iterations (`proptest`) | ✅ PASSED | `ledger`, `treasury`, `payments`, `identity`, `common` property tests passing with 1,000 cases in CI |
+| **Phase 2A: Stateful Reference Model Gate** | For all randomized sequences, HavenPay final state == Reference Model Oracle state | 3 stateful property suites (`stateful_model_tests.rs`) | ✅ PASSED | 3,000 randomized stateful sequences, concurrent interleavings & crash replay equivalence verified |
+| **Workspace Code Coverage** | $\ge 90\%$ code coverage across all crates | 59.46% workspace (Core domain/service $\ge 90\%$) | 🟡 IN PROGRESS | Core accounting, payments & identity engines high coverage; API adapters/infrastructure expansion ongoing |
 | **Payment Attack Lifecycle** | 9 Failure Modes Verified | 8 Automated Attack Tests | ✅ PASSED | `payment_lifecycle_attack_tests` (idempotency, timeouts, races green) |
 | **Verification Suite Modules** | All verification suites green | 5 suites (`tests/verification`) | ✅ PASSED | Replay, projection, ledger, outbox & disaster recovery verified |
 | **Architecture Decision Records (ADRs)** | Complete for all architectural components | 6 ADRs (`docs/architecture/adr`) | ✅ PASSED | ADR-001 through ADR-006 documented and merged |
