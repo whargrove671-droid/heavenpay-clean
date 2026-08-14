@@ -1080,7 +1080,7 @@ proptest! {
                 }
 
                 ChaosAction::SimulateMidFlightCrashAndRecover => {
-                    crash_recovery_count += 1;
+                    _crash_recovery_count += 1;
                     let recovered_store = havenpay.simulate_sigkill_and_replay();
 
                     // Assert recovered store equals live projections
