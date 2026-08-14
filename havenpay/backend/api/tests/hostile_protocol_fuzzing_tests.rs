@@ -102,7 +102,7 @@ impl ProtocolFuzzEnv {
             Ok(v) => v,
             Err(_) => {
                 self.log_security_event("MALFORMED_JSON_PAYLOAD", "Rejected malformed or oversized JSON payload");
-                return Err(ErrorCode::InvalidInput);
+                return Err(ErrorCode::InvalidRequest);
             }
         };
 
@@ -111,7 +111,7 @@ impl ProtocolFuzzEnv {
             Some(a) if a > 0 => a,
             _ => {
                 self.log_security_event("INVALID_AMOUNT_FIELD", "Missing or non-positive amount_msat field");
-                return Err(ErrorCode::InvalidInput);
+                return Err(ErrorCode::InvalidRequest);
             }
         };
 
@@ -248,7 +248,7 @@ proptest! {
 
         // Assert 1: Handled safely and rejected
         prop_assert!(result.is_err());
-        prop_assert_eq!(result.unwrap_err(), ErrorCode::InvalidInput);
+        prop_assert_eq!(result.unwrap_err(), ErrorCode::InvalidRequest);
 
         // Assert 2: Zero ledger mutation (ΔLedger == 0)
         prop_assert_eq!(env.get_user_balance(account), 0);
