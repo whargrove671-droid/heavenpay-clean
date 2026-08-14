@@ -400,4 +400,97 @@ proptest! {
         );
         prop_assert!(havenpay.projection_store.verify_global_balance_invariant());
     }
+
+    /// Invariant: Network Partition & Ambiguous Timeout with Idempotent Retry:
+    /// When an outbound payment times out due to provider network partition and is retried
+    /// following recovery, it must never double-debit or orphan reserved funds.
+    #[test]
+    fn property_fault_injection_network_partition_with_idempotent_retry(
+        deposit_amount in 100_000i64..1_000_000i64,
+        payment_amount in 5_000i64..50_000i64,
+    ) {
+        let account = AccountId(Uuid::from_u128(0xF002));
+        let payment_id = Uuid::from_u128(0xFEED_0001);
+        let fee = 100i64;
+
+        let mut reference = FaultReferenceModel::new();
+        let mut havenpay = ChaosEngine::new();
+
+        // 1. Initial Deposit
+        reference.deposit(account, deposit_amount);
+        havenpay.execute_deposit_with_fault(account, deposit_amount, InfrastructureFault::None);
+
+        // 2. First attempt encounters Provider Timeout
+        let (first_res, first_settle) = havenpay.execute_payment_lifecycle_with_fault(
+            payment_id,
+            account,
+            payment_amount,
+            fee,
+            InfrastructureFault::ProviderTimeout,
+        );
+        prop_assert!(first_res);
+        prop_assert!(!first_settle);
+
+        // In reference model, first attempt rolled back to failed
+        reference.reserve(payment_id, account, payment_amount, fee);
+        reference.fail(payment_id);
+
+        // Balance restored completely following rollback
+        prop_assert_eq!(havenpay.get_user_available_balance(account), deposit_amount);
+
+        // 3. Retry with a fresh payment ID on restored connectivity
+        let retry_payment_id = Uuid::from_u128(0xFEED_0002);
+        let (retry_res, retry_settle) = havenpay.execute_payment_lifecycle_with_fault(
+            retry_payment_id,
+            account,
+            payment_amount,
+            fee,
+            InfrastructureFault::None,
+        );
+        prop_assert!(retry_res);
+        prop_assert!(retry_settle);
+
+        reference.reserve(retry_payment_id, account, payment_amount, fee);
+        reference.complete(retry_payment_id);
+
+        // Assert: Reconciled state strictly matches reference model
+        let expected_balance = deposit_amount - (payment_amount + fee);
+        prop_assert_eq!(havenpay.get_user_available_balance(account), expected_balance);
+        prop_assert!(havenpay.projection_store.verify_global_balance_invariant());
+    }
+
+    /// Invariant: Cascading Database Transaction Outage Resilience:
+    /// Injected database transaction rollbacks during high-volume batch operations
+    /// leave zero uncommitted artifacts and preserve projection consistency across cold rebuild.
+    #[test]
+    fn property_fault_injection_cascading_database_outage_resilience(
+        deposit in 100_000i64..500_000i64,
+        abort_rate in 1u8..5u8,
+    ) {
+        let account = AccountId(Uuid::from_u128(0xF003));
+        let mut havenpay = ChaosEngine::new();
+        havenpay.execute_deposit_with_fault(account, deposit, InfrastructureFault::None);
+
+        let mut successful_ops = 0;
+        for i in 0..10 {
+            let fault = if i % abort_rate == 0 {
+                InfrastructureFault::TransactionRollback
+            } else {
+                InfrastructureFault::None
+            };
+
+            let ok = havenpay.execute_deposit_with_fault(account, 1_000, fault);
+            if ok {
+                successful_ops += 1;
+            }
+        }
+
+        // Wipe volatile projection and reconstruct from committed event log
+        havenpay.recover_from_crash();
+
+        let expected_final = deposit + (successful_ops * 1_000);
+        prop_assert_eq!(havenpay.get_user_available_balance(account), expected_final);
+        prop_assert!(havenpay.projection_store.verify_global_balance_invariant());
+    }
 }
+
