@@ -5,23 +5,12 @@
 //! Validates ErrorCode mappings, Event metadata lineage, and serialization symmetry.
 
 use chrono::Utc;
-use havenpay_common::events::{DomainEvent, EventEnvelope, EventMetadata};
+use havenpay_common::events::EventMetadata;
 use havenpay_common::idempotency::IdempotencyRecord;
 use havenpay_common::ErrorCode;
 use proptest::prelude::*;
 use uuid::Uuid;
 
-const ALL_ERROR_CODES: &[ErrorCode] = &[
-    ErrorCode::InvalidRequest,
-    ErrorCode::Unauthorized,
-    ErrorCode::Forbidden,
-    ErrorCode::NotFound,
-    ErrorCode::Conflict,
-    ErrorCode::RateLimited,
-    ErrorCode::InternalError,
-    ErrorCode::ServiceUnavailable,
-    ErrorCode::InsufficientFunds,
-];
 
 fn error_code_strategy() -> impl Strategy<Value = ErrorCode> {
     prop_oneof![

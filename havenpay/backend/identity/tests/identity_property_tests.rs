@@ -115,7 +115,7 @@ proptest! {
         prop_assert_eq!(user.status, UserStatus::Pending);
         prop_assert!(user.has_role(Role::User));
         prop_assert!(!user.can_authenticate());
-        prop_assert_eq!(user.display_name, display_name_opt);
+        prop_assert_eq!(user.display_name.as_ref(), display_name_opt.as_ref());
 
         // State transition: Activation succeeds exactly once
         let act_res = user.activate();
