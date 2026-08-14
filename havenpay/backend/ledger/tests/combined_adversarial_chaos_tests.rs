@@ -102,7 +102,7 @@ pub struct AdversarialScenarioResult {
 // 2. Independent Reference Model (The Canonical Oracle)
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanonicalPaymentState {
     Pending,
     Completed,
@@ -902,7 +902,7 @@ proptest! {
 
         let mut known_payment_ids = Vec::new();
         let mut active_idem_keys = Vec::new();
-        let mut crash_recovery_count = 0;
+        let mut _crash_recovery_count = 0;
 
         // Execute chaos sequence
         for action in actions {
