@@ -80,7 +80,7 @@ pub struct FaultSystemPaymentRecord {
 #[derive(Debug, Clone, Default)]
 pub struct FaultReferenceModel {
     pub accounts: HashMap<AccountId, i64>, // available balance
-    pub reserved: HashMap<AccountId, i64>,  // reserved balance
+    pub reserved: HashMap<AccountId, i64>, // reserved balance
     pub payments: HashMap<Uuid, (AccountId, i64, i64, FaultPaymentState)>,
     pub total_cash: i64,
     pub total_fee: i64,
@@ -102,7 +102,10 @@ impl FaultReferenceModel {
         if *bal >= total && !self.payments.contains_key(&payment_id) {
             *bal -= total;
             *self.reserved.entry(account).or_default() += total;
-            self.payments.insert(payment_id, (account, amount, fee, FaultPaymentState::Pending));
+            self.payments.insert(
+                payment_id,
+                (account, amount, fee, FaultPaymentState::Pending),
+            );
             true
         } else {
             false
@@ -166,23 +169,36 @@ impl ChaosEngine {
 
     pub fn get_user_available_balance(&self, account_id: AccountId) -> i64 {
         let proj = self.projection_store.get_balance(account_id);
-        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor).unwrap_or(0)
+        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor)
+            .unwrap_or(0)
     }
 
     /// Attempts to execute an operation under an injected infrastructure fault
-    pub fn execute_deposit_with_fault(&mut self, account: AccountId, amount: i64, fault: InfrastructureFault) -> bool {
+    pub fn execute_deposit_with_fault(
+        &mut self,
+        account: AccountId,
+        amount: i64,
+        fault: InfrastructureFault,
+    ) -> bool {
         if amount <= 0 {
             return false;
         }
 
         // Simulate DB crash / connection failure before commit
-        if matches!(fault, InfrastructureFault::DatabaseConnectionLost | InfrastructureFault::TransactionRollback) {
+        if matches!(
+            fault,
+            InfrastructureFault::DatabaseConnectionLost | InfrastructureFault::TransactionRollback
+        ) {
             // Transaction aborted: zero mutations committed
             return false;
         }
 
         let lines = vec![
-            (asset_clearing_acc(), EntryDirection::Debit, Money::new(amount)),
+            (
+                asset_clearing_acc(),
+                EntryDirection::Debit,
+                Money::new(amount),
+            ),
             (account, EntryDirection::Credit, Money::new(amount)),
         ];
         let entry = JournalEntry::create(Uuid::new_v4(), "Deposit".to_string(), lines).unwrap();
@@ -210,16 +226,23 @@ impl ChaosEngine {
     ) -> (bool, bool) {
         // (reserve_succeeded, complete_succeeded)
         let total = amount + fee;
-        if self.get_user_available_balance(account) < total || self.pending_payments.contains_key(&payment_id) {
+        if self.get_user_available_balance(account) < total
+            || self.pending_payments.contains_key(&payment_id)
+        {
             return (false, false);
         }
 
         // Step 1: Reserve funds
         let reserve_lines = vec![
             (account, EntryDirection::Debit, Money::new(total)),
-            (reserved_liability_acc(), EntryDirection::Credit, Money::new(total)),
+            (
+                reserved_liability_acc(),
+                EntryDirection::Credit,
+                Money::new(total),
+            ),
         ];
-        let res_entry = JournalEntry::create(Uuid::new_v4(), "Reserve".to_string(), reserve_lines).unwrap();
+        let res_entry =
+            JournalEntry::create(Uuid::new_v4(), "Reserve".to_string(), reserve_lines).unwrap();
         for line in res_entry.lines {
             self.sequence += 1;
             let ev = LedgerEvent {
@@ -247,13 +270,23 @@ impl ChaosEngine {
             InfrastructureFault::None => {
                 // Normal happy settlement
                 let mut settle_lines = vec![
-                    (reserved_liability_acc(), EntryDirection::Debit, Money::new(total)),
-                    (asset_clearing_acc(), EntryDirection::Credit, Money::new(amount)),
+                    (
+                        reserved_liability_acc(),
+                        EntryDirection::Debit,
+                        Money::new(total),
+                    ),
+                    (
+                        asset_clearing_acc(),
+                        EntryDirection::Credit,
+                        Money::new(amount),
+                    ),
                 ];
                 if fee > 0 {
                     settle_lines.push((fee_revenue_acc(), EntryDirection::Credit, Money::new(fee)));
                 }
-                let settle_entry = JournalEntry::create(Uuid::new_v4(), "Settle".to_string(), settle_lines).unwrap();
+                let settle_entry =
+                    JournalEntry::create(Uuid::new_v4(), "Settle".to_string(), settle_lines)
+                        .unwrap();
                 for line in settle_entry.lines {
                     self.sequence += 1;
                     let ev = LedgerEvent {
@@ -293,10 +326,23 @@ impl ChaosEngine {
 
                 // Rollback reservation: Debit Reserved Liability, Credit User Liability
                 let rollback_lines = vec![
-                    (reserved_liability_acc(), EntryDirection::Debit, Money::new(total)),
-                    (payment.account_id, EntryDirection::Credit, Money::new(total)),
+                    (
+                        reserved_liability_acc(),
+                        EntryDirection::Debit,
+                        Money::new(total),
+                    ),
+                    (
+                        payment.account_id,
+                        EntryDirection::Credit,
+                        Money::new(total),
+                    ),
                 ];
-                let entry = JournalEntry::create(Uuid::new_v4(), "Rollback Stale Payment".to_string(), rollback_lines).unwrap();
+                let entry = JournalEntry::create(
+                    Uuid::new_v4(),
+                    "Rollback Stale Payment".to_string(),
+                    rollback_lines,
+                )
+                .unwrap();
                 for line in entry.lines {
                     self.sequence += 1;
                     let ev = LedgerEvent {
@@ -493,4 +539,3 @@ proptest! {
         prop_assert!(havenpay.projection_store.verify_global_balance_invariant());
     }
 }
-

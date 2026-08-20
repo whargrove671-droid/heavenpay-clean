@@ -173,4 +173,3 @@ proptest! {
         prop_assert_eq!(deserialized, status);
     }
 }
-

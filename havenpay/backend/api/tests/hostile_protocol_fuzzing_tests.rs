@@ -76,12 +76,16 @@ impl ProtocolFuzzEnv {
     }
 
     fn log_security_event(&self, action: &str, details: &str) {
-        self.audit_events.lock().unwrap().push((action.to_string(), details.to_string()));
+        self.audit_events
+            .lock()
+            .unwrap()
+            .push((action.to_string(), details.to_string()));
     }
 
     fn get_user_balance(&self, account_id: AccountId) -> i64 {
         let proj = self.projection_store.get_balance(account_id);
-        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor).unwrap_or(0)
+        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor)
+            .unwrap_or(0)
     }
 
     /// Evaluates payment request with strict session authentication
@@ -93,7 +97,10 @@ impl ProtocolFuzzEnv {
     ) -> Result<i64, ErrorCode> {
         // 1. Session Temporal & Revocation Validation
         if !session.is_valid() {
-            self.log_security_event("INVALID_OR_EXPIRED_SESSION", "Rejected payment request on invalid session");
+            self.log_security_event(
+                "INVALID_OR_EXPIRED_SESSION",
+                "Rejected payment request on invalid session",
+            );
             return Err(ErrorCode::Unauthorized);
         }
 
@@ -101,7 +108,10 @@ impl ProtocolFuzzEnv {
         let parsed: Value = match serde_json::from_str(payload_raw) {
             Ok(v) => v,
             Err(_) => {
-                self.log_security_event("MALFORMED_JSON_PAYLOAD", "Rejected malformed or oversized JSON payload");
+                self.log_security_event(
+                    "MALFORMED_JSON_PAYLOAD",
+                    "Rejected malformed or oversized JSON payload",
+                );
                 return Err(ErrorCode::InvalidRequest);
             }
         };
@@ -110,7 +120,10 @@ impl ProtocolFuzzEnv {
         let amount = match parsed.get("amount_msat").and_then(|v| v.as_u64()) {
             Some(a) if a > 0 => a,
             _ => {
-                self.log_security_event("INVALID_AMOUNT_FIELD", "Missing or non-positive amount_msat field");
+                self.log_security_event(
+                    "INVALID_AMOUNT_FIELD",
+                    "Missing or non-positive amount_msat field",
+                );
                 return Err(ErrorCode::InvalidRequest);
             }
         };
@@ -139,7 +152,10 @@ impl ProtocolFuzzEnv {
     ) -> Result<(), ErrorCode> {
         // 1. Signature Verification
         if expected_secret != provided_signature {
-            self.log_security_event("WEBHOOK_SIGNATURE_MISMATCH", "Unauthenticated webhook rejected");
+            self.log_security_event(
+                "WEBHOOK_SIGNATURE_MISMATCH",
+                "Unauthenticated webhook rejected",
+            );
             return Err(ErrorCode::Unauthorized);
         }
 
@@ -147,7 +163,10 @@ impl ProtocolFuzzEnv {
         let target_account = match invoice_hash_map.get(webhook_hash) {
             Some(acc) => *acc,
             None => {
-                self.log_security_event("UNMAPPED_WEBHOOK_HASH", "Webhook received for non-existent invoice hash");
+                self.log_security_event(
+                    "UNMAPPED_WEBHOOK_HASH",
+                    "Webhook received for non-existent invoice hash",
+                );
                 return Err(ErrorCode::NotFound);
             }
         };

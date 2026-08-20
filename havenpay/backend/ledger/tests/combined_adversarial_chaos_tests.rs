@@ -140,8 +140,8 @@ pub struct CanonicalPaymentRecord {
 
 #[derive(Debug, Clone, Default)]
 pub struct CanonicalAdversarialOracle {
-    pub accounts: HashMap<AccountId, i64>,   // available balance
-    pub reserved: HashMap<AccountId, i64>,   // active reservation
+    pub accounts: HashMap<AccountId, i64>, // available balance
+    pub reserved: HashMap<AccountId, i64>, // active reservation
     pub payments: HashMap<Uuid, CanonicalPaymentRecord>,
     pub idempotency_owners: HashMap<Uuid, AccountId>,
     pub valid_sessions: HashSet<Uuid>,
@@ -175,7 +175,14 @@ impl CanonicalAdversarialOracle {
         }
     }
 
-    pub fn reserve(&mut self, payment_id: Uuid, account: AccountId, amount: i64, fee: i64, idem_key: Uuid) -> bool {
+    pub fn reserve(
+        &mut self,
+        payment_id: Uuid,
+        account: AccountId,
+        amount: i64,
+        fee: i64,
+        idem_key: Uuid,
+    ) -> bool {
         let total = amount + fee;
         if total <= 0 || amount <= 0 || fee < 0 {
             return false;
@@ -261,7 +268,13 @@ impl CanonicalAdversarialOracle {
         }
     }
 
-    pub fn handle_webhook(&mut self, secret: &str, sig: &str, hash: &str, amount_msat: u64) -> bool {
+    pub fn handle_webhook(
+        &mut self,
+        secret: &str,
+        sig: &str,
+        hash: &str,
+        amount_msat: u64,
+    ) -> bool {
         if secret != sig {
             return false;
         }
@@ -394,7 +407,11 @@ impl HavenPayChaosEngine {
 
     pub fn deposit(&mut self, id: AccountId, amount: i64) -> Result<(), &'static str> {
         if amount <= 0 {
-            self.log_security_event("NON_POSITIVE_AMOUNT", &id.0.to_string(), "Deposit <= 0 rejected");
+            self.log_security_event(
+                "NON_POSITIVE_AMOUNT",
+                &id.0.to_string(),
+                "Deposit <= 0 rejected",
+            );
             return Err("amount must be positive");
         }
 
@@ -448,7 +465,11 @@ impl HavenPayChaosEngine {
 
         let total = amount + fee;
         if total <= 0 || amount <= 0 || fee < 0 {
-            self.log_security_event("INVALID_RESERVATION_AMOUNT", &target_account.0.to_string(), "Invalid reservation amount");
+            self.log_security_event(
+                "INVALID_RESERVATION_AMOUNT",
+                &target_account.0.to_string(),
+                "Invalid reservation amount",
+            );
             return Err("invalid amount");
         }
 
@@ -508,7 +529,8 @@ impl HavenPayChaosEngine {
                 idempotency_key: idem_key,
             },
         );
-        self.idempotency_registry.insert(idem_key, (target_account, payment_id));
+        self.idempotency_registry
+            .insert(idem_key, (target_account, payment_id));
 
         Ok(())
     }
@@ -659,7 +681,11 @@ impl HavenPayChaosEngine {
         };
 
         if expected_msat != amount_msat {
-            self.log_security_event("WEBHOOK_AMOUNT_MISMATCH", hash, "Amount does not match invoice");
+            self.log_security_event(
+                "WEBHOOK_AMOUNT_MISMATCH",
+                hash,
+                "Amount does not match invoice",
+            );
             return Err("amount mismatch");
         }
 

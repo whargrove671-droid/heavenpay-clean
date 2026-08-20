@@ -81,10 +81,12 @@ impl ReferenceModel {
     }
 
     pub fn create_account(&mut self, account_id: AccountId) {
-        self.accounts.entry(account_id).or_insert(AccountReferenceState {
-            available_balance: 0,
-            reserved_balance: 0,
-        });
+        self.accounts
+            .entry(account_id)
+            .or_insert(AccountReferenceState {
+                available_balance: 0,
+                reserved_balance: 0,
+            });
     }
 
     pub fn deposit(&mut self, account_id: AccountId, amount: i64) -> bool {
@@ -100,7 +102,13 @@ impl ReferenceModel {
         }
     }
 
-    pub fn reserve(&mut self, payment_id: Uuid, account_id: AccountId, amount: i64, fee: i64) -> bool {
+    pub fn reserve(
+        &mut self,
+        payment_id: Uuid,
+        account_id: AccountId,
+        amount: i64,
+        fee: i64,
+    ) -> bool {
         if amount <= 0 || fee < 0 || self.payments.contains_key(&payment_id) {
             return false;
         }
@@ -224,7 +232,8 @@ impl HavenPaySystemEngine {
         // For liability accounts: Credit increases liability (user balance), Debit decreases it.
         // BalanceProjection stores (Debit - Credit), so liability balance = -projection.balance
         let proj = self.projection_store.get_balance(account_id);
-        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor).unwrap_or(0)
+        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor)
+            .unwrap_or(0)
     }
 
     pub fn create_account(&mut self, _account_id: AccountId) {
@@ -238,7 +247,11 @@ impl HavenPaySystemEngine {
 
         // Double-entry: Debit Asset Clearing, Credit User Liability
         let lines = vec![
-            (asset_clearing_acc(), EntryDirection::Debit, Money::new(amount)),
+            (
+                asset_clearing_acc(),
+                EntryDirection::Debit,
+                Money::new(amount),
+            ),
             (account_id, EntryDirection::Credit, Money::new(amount)),
         ];
 
@@ -251,7 +264,13 @@ impl HavenPaySystemEngine {
         }
     }
 
-    pub fn reserve(&mut self, payment_id: Uuid, account_id: AccountId, amount: i64, fee: i64) -> bool {
+    pub fn reserve(
+        &mut self,
+        payment_id: Uuid,
+        account_id: AccountId,
+        amount: i64,
+        fee: i64,
+    ) -> bool {
         if amount <= 0 || fee < 0 || self.payments.contains_key(&payment_id) {
             return false;
         }
@@ -264,8 +283,16 @@ impl HavenPaySystemEngine {
 
         // Double-entry: Debit User Liability, Credit Reserved Liability
         let lines = vec![
-            (account_id, EntryDirection::Debit, Money::new(total_deduction)),
-            (reserved_liability_acc(), EntryDirection::Credit, Money::new(total_deduction)),
+            (
+                account_id,
+                EntryDirection::Debit,
+                Money::new(total_deduction),
+            ),
+            (
+                reserved_liability_acc(),
+                EntryDirection::Credit,
+                Money::new(total_deduction),
+            ),
         ];
 
         let entry = JournalEntry::create(Uuid::new_v4(), "Payment Reserve".to_string(), lines);
@@ -297,14 +324,27 @@ impl HavenPaySystemEngine {
                 // Credit Asset Clearing (amount)
                 // Credit Fee Revenue (fee)
                 let mut lines = vec![
-                    (reserved_liability_acc(), EntryDirection::Debit, Money::new(total_deduction)),
-                    (asset_clearing_acc(), EntryDirection::Credit, Money::new(payment.amount)),
+                    (
+                        reserved_liability_acc(),
+                        EntryDirection::Debit,
+                        Money::new(total_deduction),
+                    ),
+                    (
+                        asset_clearing_acc(),
+                        EntryDirection::Credit,
+                        Money::new(payment.amount),
+                    ),
                 ];
                 if payment.fee > 0 {
-                    lines.push((fee_revenue_acc(), EntryDirection::Credit, Money::new(payment.fee)));
+                    lines.push((
+                        fee_revenue_acc(),
+                        EntryDirection::Credit,
+                        Money::new(payment.fee),
+                    ));
                 }
 
-                let entry = JournalEntry::create(Uuid::new_v4(), "Payment Complete".to_string(), lines);
+                let entry =
+                    JournalEntry::create(Uuid::new_v4(), "Payment Complete".to_string(), lines);
                 if let Ok(entry) = entry {
                     self.record_entry(entry);
                     return true;
@@ -323,11 +363,23 @@ impl HavenPaySystemEngine {
                 // Double-entry rollback:
                 // Debit Reserved Liability, Credit User Liability
                 let lines = vec![
-                    (reserved_liability_acc(), EntryDirection::Debit, Money::new(total_deduction)),
-                    (payment.account_id, EntryDirection::Credit, Money::new(total_deduction)),
+                    (
+                        reserved_liability_acc(),
+                        EntryDirection::Debit,
+                        Money::new(total_deduction),
+                    ),
+                    (
+                        payment.account_id,
+                        EntryDirection::Credit,
+                        Money::new(total_deduction),
+                    ),
                 ];
 
-                let entry = JournalEntry::create(Uuid::new_v4(), "Payment Fail Rollback".to_string(), lines);
+                let entry = JournalEntry::create(
+                    Uuid::new_v4(),
+                    "Payment Fail Rollback".to_string(),
+                    lines,
+                );
                 if let Ok(entry) = entry {
                     self.record_entry(entry);
                     return true;
@@ -345,11 +397,20 @@ impl HavenPaySystemEngine {
                 // Double-entry payment reversal:
                 // Debit Asset Clearing, Credit User Liability
                 let lines = vec![
-                    (asset_clearing_acc(), EntryDirection::Debit, Money::new(payment.amount)),
-                    (payment.account_id, EntryDirection::Credit, Money::new(payment.amount)),
+                    (
+                        asset_clearing_acc(),
+                        EntryDirection::Debit,
+                        Money::new(payment.amount),
+                    ),
+                    (
+                        payment.account_id,
+                        EntryDirection::Credit,
+                        Money::new(payment.amount),
+                    ),
                 ];
 
-                let entry = JournalEntry::create(Uuid::new_v4(), "Payment Reversal".to_string(), lines);
+                let entry =
+                    JournalEntry::create(Uuid::new_v4(), "Payment Reversal".to_string(), lines);
                 if let Ok(entry) = entry {
                     self.record_entry(entry);
                     return true;
@@ -371,11 +432,25 @@ impl HavenPaySystemEngine {
 #[derive(Debug, Clone)]
 pub enum Operation {
     CreateAccount(usize),
-    Deposit { account_idx: usize, amount: i64 },
-    Reserve { payment_id: Uuid, account_idx: usize, amount: i64, fee: i64 },
-    Complete { payment_id: Uuid },
-    Fail { payment_id: Uuid },
-    Reverse { payment_id: Uuid },
+    Deposit {
+        account_idx: usize,
+        amount: i64,
+    },
+    Reserve {
+        payment_id: Uuid,
+        account_idx: usize,
+        amount: i64,
+        fee: i64,
+    },
+    Complete {
+        payment_id: Uuid,
+    },
+    Fail {
+        payment_id: Uuid,
+    },
+    Reverse {
+        payment_id: Uuid,
+    },
     Replay,
 }
 
@@ -390,12 +465,30 @@ fn operation_strategy() -> impl Strategy<Value = Operation> {
 
     prop_oneof![
         (0usize..3).prop_map(Operation::CreateAccount),
-        (0usize..3, 100i64..500_000).prop_map(|(idx, amt)| Operation::Deposit { account_idx: idx, amount: amt }),
-        (payment_uuid_strat.clone(), 0usize..3, 50i64..100_000, 0i64..1_000).prop_map(|(pid, idx, amt, fee)| {
-            Operation::Reserve { payment_id: pid, account_idx: idx, amount: amt, fee }
+        (0usize..3, 100i64..500_000).prop_map(|(idx, amt)| Operation::Deposit {
+            account_idx: idx,
+            amount: amt
         }),
-        payment_uuid_strat.clone().prop_map(|pid| Operation::Complete { payment_id: pid }),
-        payment_uuid_strat.clone().prop_map(|pid| Operation::Fail { payment_id: pid }),
+        (
+            payment_uuid_strat.clone(),
+            0usize..3,
+            50i64..100_000,
+            0i64..1_000
+        )
+            .prop_map(|(pid, idx, amt, fee)| {
+                Operation::Reserve {
+                    payment_id: pid,
+                    account_idx: idx,
+                    amount: amt,
+                    fee,
+                }
+            }),
+        payment_uuid_strat
+            .clone()
+            .prop_map(|pid| Operation::Complete { payment_id: pid }),
+        payment_uuid_strat
+            .clone()
+            .prop_map(|pid| Operation::Fail { payment_id: pid }),
         payment_uuid_strat.prop_map(|pid| Operation::Reverse { payment_id: pid }),
         Just(Operation::Replay),
     ]
@@ -622,4 +715,3 @@ proptest! {
         }
     }
 }
-

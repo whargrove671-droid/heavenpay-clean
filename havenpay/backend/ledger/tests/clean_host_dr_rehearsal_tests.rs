@@ -12,11 +12,7 @@
 //!   Deposit -> Payment -> Settlement -> Reconcile
 
 use havenpay_ledger::{
-    domain::{
-        account::AccountId,
-        entry::EntryDirection,
-        money::Money,
-    },
+    domain::{account::AccountId, entry::EntryDirection, money::Money},
     projections::{BalanceProjectionStore, LedgerEvent},
 };
 use serde::{Deserialize, Serialize};
@@ -113,8 +109,10 @@ impl HavenPayNodeHost {
 
     pub fn register_user(&mut self, user_id: AccountId, name: &str) {
         self.accounts.insert(user_id, name.to_string());
-        self.projection_store.record_line(user_id, false, Money::new(0));
-        self.audit_log.push(format!("USER_REGISTERED: {} ({})", name, user_id.0));
+        self.projection_store
+            .record_line(user_id, false, Money::new(0));
+        self.audit_log
+            .push(format!("USER_REGISTERED: {} ({})", name, user_id.0));
     }
 
     pub fn deposit(&mut self, user: AccountId, amount_sat: i64) -> Result<(), &'static str> {
@@ -142,7 +140,10 @@ impl HavenPayNodeHost {
         self.projection_store.apply_event(&ev_user);
         self.committed_events.push(ev_user);
 
-        self.audit_log.push(format!("DEPOSIT_PROCESSED: User {} amount {} sats", user.0, amount_sat));
+        self.audit_log.push(format!(
+            "DEPOSIT_PROCESSED: User {} amount {} sats",
+            user.0, amount_sat
+        ));
         Ok(())
     }
 
@@ -192,12 +193,18 @@ impl HavenPayNodeHost {
             },
         );
 
-        self.audit_log.push(format!("PAYMENT_RESERVED: {} for {} sats", payment_id, total));
+        self.audit_log.push(format!(
+            "PAYMENT_RESERVED: {} for {} sats",
+            payment_id, total
+        ));
         Ok(())
     }
 
     pub fn complete_payment(&mut self, payment_id: Uuid) -> Result<(), &'static str> {
-        let payment = self.payments.get_mut(&payment_id).ok_or("Payment not found")?;
+        let payment = self
+            .payments
+            .get_mut(&payment_id)
+            .ok_or("Payment not found")?;
         if payment.status != "Pending" {
             return Err("Payment not in pending status");
         }
@@ -239,7 +246,8 @@ impl HavenPayNodeHost {
             self.committed_events.push(ev_fee);
         }
 
-        self.audit_log.push(format!("PAYMENT_COMPLETED: {}", payment_id));
+        self.audit_log
+            .push(format!("PAYMENT_COMPLETED: {}", payment_id));
         Ok(())
     }
 
@@ -320,7 +328,9 @@ impl HavenPayNodeHost {
         }
 
         // Replay immutable double-entry event store log from sequence 1 to N
-        new_host.projection_store.replay(&backup.committed_event_log);
+        new_host
+            .projection_store
+            .replay(&backup.committed_event_log);
         new_host.committed_events = backup.committed_event_log.clone();
         new_host.sequence = backup
             .committed_event_log
@@ -393,7 +403,8 @@ async fn test_phase_2e_clean_host_disaster_recovery_rehearsal() {
     drop(old_host); // Old host volatile memory & processes permanently destroyed
 
     // ── STEP 5: Rebuild & Restore on Completely NEW Host ──
-    let mut new_host = HavenPayNodeHost::restore_from_backup("standby-eu-west-dr-02", &backup_snapshot);
+    let mut new_host =
+        HavenPayNodeHost::restore_from_backup("standby-eu-west-dr-02", &backup_snapshot);
     assert_eq!(new_host.host_id, "standby-eu-west-dr-02");
 
     // ── STEP 6: Full Disaster Recovery Reconciliation Audit ──
@@ -402,12 +413,21 @@ async fn test_phase_2e_clean_host_disaster_recovery_rehearsal() {
         post_dr_reconciled,
         "Recovered node failed double-entry reconciliation audit!"
     );
-    assert_eq!(post_dr_variance, 0, "Ledger variance must be strictly 0 post-DR");
+    assert_eq!(
+        post_dr_variance, 0,
+        "Ledger variance must be strictly 0 post-DR"
+    );
 
     let user_a_post_dr = new_host.get_user_available_balance(user_a);
     let user_b_post_dr = new_host.get_user_available_balance(user_b);
-    assert_eq!(user_a_post_dr, user_a_pre_disaster, "User A balance diverged post-DR");
-    assert_eq!(user_b_post_dr, user_b_pre_disaster, "User B balance diverged post-DR");
+    assert_eq!(
+        user_a_post_dr, user_a_pre_disaster,
+        "User A balance diverged post-DR"
+    );
+    assert_eq!(
+        user_b_post_dr, user_b_pre_disaster,
+        "User B balance diverged post-DR"
+    );
 
     let restored_payment_p = new_host.payments.get(&payment_p).unwrap();
     assert_eq!(restored_payment_p.status, "Pending");
@@ -443,6 +463,12 @@ async fn test_phase_2e_clean_host_disaster_recovery_rehearsal() {
     assert_eq!(final_variance, 0);
 
     // ── STEP 9: Audit Trail Verification ──
-    assert!(new_host.audit_log.iter().any(|entry| entry.contains("DR_RESTORE_COMPLETED")));
-    assert!(new_host.audit_log.iter().any(|entry| entry.contains("PAYMENT_COMPLETED")));
+    assert!(new_host
+        .audit_log
+        .iter()
+        .any(|entry| entry.contains("DR_RESTORE_COMPLETED")));
+    assert!(new_host
+        .audit_log
+        .iter()
+        .any(|entry| entry.contains("PAYMENT_COMPLETED")));
 }

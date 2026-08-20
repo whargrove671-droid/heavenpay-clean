@@ -43,7 +43,8 @@ struct HostileMockProvider {
 impl LightningProvider for HostileMockProvider {
     async fn get_node_info(&self) -> Result<NodeInfo, ProviderError> {
         Ok(NodeInfo {
-            node_id: "02hostile0000000000000000000000000000000000000000000000000000000000".to_string(),
+            node_id: "02hostile0000000000000000000000000000000000000000000000000000000000"
+                .to_string(),
             alias: "HostileTestNode".to_string(),
             num_channels: 10,
             block_height: 850_000,
@@ -69,13 +70,11 @@ impl LightningProvider for HostileMockProvider {
         })
     }
 
-    async fn pay_invoice(
-        &self,
-        _bolt11: &str,
-    ) -> Result<PayInvoiceResult, ProviderError> {
+    async fn pay_invoice(&self, _bolt11: &str) -> Result<PayInvoiceResult, ProviderError> {
         Ok(PayInvoiceResult {
             payment_hash: "mock_paid_hash".to_string(),
-            preimage: "0000000000000000000000000000000000000000000000000000000000000001".to_string(),
+            preimage: "0000000000000000000000000000000000000000000000000000000000000001"
+                .to_string(),
             fee_msat: 100,
         })
     }
@@ -131,8 +130,13 @@ struct HostilePaymentRepo {
 impl PaymentRepository for HostilePaymentRepo {
     async fn create(&self, payment: &Payment) -> Result<(), PaymentRepositoryError> {
         let mut list = self.payments.lock().unwrap();
-        if list.iter().any(|p| p.idempotency_key == payment.idempotency_key) {
-            return Err(PaymentRepositoryError::Conflict("idempotency collision".into()));
+        if list
+            .iter()
+            .any(|p| p.idempotency_key == payment.idempotency_key)
+        {
+            return Err(PaymentRepositoryError::Conflict(
+                "idempotency collision".into(),
+            ));
         }
         list.push(payment.clone());
         Ok(())
@@ -207,11 +211,19 @@ impl HostileSecurityAuditLog {
     }
 
     fn record_violation(&self, actor: Uuid, action: &str, threat_level: &str) {
-        self.events.lock().unwrap().push((actor, action.to_string(), threat_level.to_string()));
+        self.events
+            .lock()
+            .unwrap()
+            .push((actor, action.to_string(), threat_level.to_string()));
     }
 
     fn count_for_actor(&self, actor: Uuid) -> usize {
-        self.events.lock().unwrap().iter().filter(|(a, _, _)| *a == actor).count()
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(a, _, _)| *a == actor)
+            .count()
     }
 }
 
@@ -242,7 +254,8 @@ impl HostileTestEnv {
             (asset_clearing, EntryDirection::Debit, Money::new(amount)),
             (user_account, EntryDirection::Credit, Money::new(amount)),
         ];
-        let entry = JournalEntry::create(Uuid::new_v4(), "Seed Deposit".to_string(), lines).unwrap();
+        let entry =
+            JournalEntry::create(Uuid::new_v4(), "Seed Deposit".to_string(), lines).unwrap();
         for line in entry.lines {
             self.sequence += 1;
             self.projection_store.apply_event(&LedgerEvent {
@@ -256,7 +269,8 @@ impl HostileTestEnv {
 
     fn get_user_balance(&self, user_account: AccountId) -> i64 {
         let proj = self.projection_store.get_balance(user_account);
-        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor).unwrap_or(0)
+        proj.map(|p| p.total_credit.amount_minor - p.total_debit.amount_minor)
+            .unwrap_or(0)
     }
 
     /// Simulates User A attempting a cross-account debit or transfer targeting User B's Account
@@ -280,7 +294,11 @@ impl HostileTestEnv {
         // If legitimate self-debit:
         let lines = vec![
             (victim_account, EntryDirection::Debit, Money::new(amount)),
-            (AccountId(Uuid::from_u128(0x2000_0002)), EntryDirection::Credit, Money::new(amount)),
+            (
+                AccountId(Uuid::from_u128(0x2000_0002)),
+                EntryDirection::Credit,
+                Money::new(amount),
+            ),
         ];
         let entry = JournalEntry::create(Uuid::new_v4(), "Debit".to_string(), lines).unwrap();
         for line in entry.lines {
@@ -473,4 +491,3 @@ proptest! {
         })?;
     }
 }
-

@@ -8,12 +8,7 @@
 
 use axum::http::StatusCode;
 use axum_test::TestServer;
-use havenpay_api::{
-    app_state::AppState,
-    config::AppConfig,
-    errors::ApiError,
-    routes::health,
-};
+use havenpay_api::{app_state::AppState, config::AppConfig, errors::ApiError, routes::health};
 use havenpay_common::ErrorCode;
 use havenpay_identity::{
     domain::{
@@ -218,10 +213,16 @@ async fn test_health_routes_liveness_and_version() {
     // 4. GET /ready & /health behavior with mock/lazy DB
     let ready_res = server.get("/ready").await;
     // When DB is unreachable/lazy mock, ready handler safely returns 503 rather than crashing
-    assert!(ready_res.status_code() == StatusCode::OK || ready_res.status_code() == StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        ready_res.status_code() == StatusCode::OK
+            || ready_res.status_code() == StatusCode::SERVICE_UNAVAILABLE
+    );
 
     let health_res = server.get("/health").await;
-    assert!(health_res.status_code() == StatusCode::OK || health_res.status_code() == StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        health_res.status_code() == StatusCode::OK
+            || health_res.status_code() == StatusCode::SERVICE_UNAVAILABLE
+    );
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -339,7 +340,10 @@ async fn test_session_creation_lookup_and_revocation() {
     // 3. Revoke session
     session_repo.revoke(session_id).await.unwrap();
     let revoked_session = session_repo.find_by_id(session_id).await.unwrap();
-    assert!(revoked_session.revoked, "Revoked session must reflect revoked == true");
+    assert!(
+        revoked_session.revoked,
+        "Revoked session must reflect revoked == true"
+    );
 
     // 4. Revoke all for user
     let session_2 = Session {

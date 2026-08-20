@@ -7,9 +7,14 @@
 set -euo pipefail
 
 MODE="check"
-if [[ "${1:-}" == "--apply" ]]; then
-    MODE="apply"
-fi
+case "${1:-}" in
+    --apply) MODE="apply" ;;
+    --check|"") MODE="check" ;;
+    *)
+        echo "Usage: $0 [--check|--apply]"
+        exit 1
+        ;;
+esac
 
 COPYRIGHT_MATCH="HavenPay Technologies Limited"
 COPYRIGHT_RUST="// Copyright (c) 2026 HavenPay Technologies Limited"

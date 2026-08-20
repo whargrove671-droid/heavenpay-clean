@@ -11,7 +11,6 @@ use havenpay_common::ErrorCode;
 use proptest::prelude::*;
 use uuid::Uuid;
 
-
 fn error_code_strategy() -> impl Strategy<Value = ErrorCode> {
     prop_oneof![
         Just(ErrorCode::InvalidRequest),

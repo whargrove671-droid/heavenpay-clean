@@ -93,7 +93,11 @@ async fn test_definitive_failure_releases_reservation_and_emits_telemetry() {
         sequence: seq,
     });
 
-    let avail_during_reserve = store.get_balance(user_id).unwrap().total_credit.amount_minor
+    let avail_during_reserve = store
+        .get_balance(user_id)
+        .unwrap()
+        .total_credit
+        .amount_minor
         - store.get_balance(user_id).unwrap().total_debit.amount_minor;
     assert_eq!(avail_during_reserve, 70_000);
 
@@ -121,10 +125,17 @@ async fn test_definitive_failure_releases_reservation_and_emits_telemetry() {
     });
 
     // 5. Assert user balance fully restored and telemetry recorded
-    let avail_after_release = store.get_balance(user_id).unwrap().total_credit.amount_minor
+    let avail_after_release = store
+        .get_balance(user_id)
+        .unwrap()
+        .total_credit
+        .amount_minor
         - store.get_balance(user_id).unwrap().total_debit.amount_minor;
     assert_eq!(avail_after_release, 100_000);
-    assert_eq!(harness.get_metric("havenpay_provider_error_total_definitive"), 1);
+    assert_eq!(
+        harness.get_metric("havenpay_provider_error_total_definitive"),
+        1
+    );
 }
 
 #[tokio::test]
@@ -167,14 +178,29 @@ async fn test_ambiguous_timeout_retains_reservation_pending_reconciliation() {
 
     // 3. INVARIANT: Ambiguous errors MUST NOT immediately release funds
     // Funds remain in reserved_id to prevent double-spending if the payment actually went through upstream
-    let avail_user = store.get_balance(user_id).unwrap().total_credit.amount_minor
+    let avail_user = store
+        .get_balance(user_id)
+        .unwrap()
+        .total_credit
+        .amount_minor
         - store.get_balance(user_id).unwrap().total_debit.amount_minor;
-    let reserved_bal = store.get_balance(reserved_id).unwrap().total_credit.amount_minor
-        - store.get_balance(reserved_id).unwrap().total_debit.amount_minor;
+    let reserved_bal = store
+        .get_balance(reserved_id)
+        .unwrap()
+        .total_credit
+        .amount_minor
+        - store
+            .get_balance(reserved_id)
+            .unwrap()
+            .total_debit
+            .amount_minor;
 
     assert_eq!(avail_user, 60_000);
     assert_eq!(reserved_bal, 40_000);
-    assert_eq!(harness.get_metric("havenpay_provider_error_total_ambiguous_timeout"), 1);
+    assert_eq!(
+        harness.get_metric("havenpay_provider_error_total_ambiguous_timeout"),
+        1
+    );
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -226,7 +252,16 @@ fn test_idempotency_conflict_telemetry_classification() {
     // 3. Replay attack detection
     harness.record_idempotency_conflict("replay_attack");
 
-    assert_eq!(harness.get_metric("havenpay_idempotency_conflicts_total_client_retry"), 10);
-    assert_eq!(harness.get_metric("havenpay_idempotency_conflicts_total_provider_duplicate"), 3);
-    assert_eq!(harness.get_metric("havenpay_idempotency_conflicts_total_replay_attack"), 1);
+    assert_eq!(
+        harness.get_metric("havenpay_idempotency_conflicts_total_client_retry"),
+        10
+    );
+    assert_eq!(
+        harness.get_metric("havenpay_idempotency_conflicts_total_provider_duplicate"),
+        3
+    );
+    assert_eq!(
+        harness.get_metric("havenpay_idempotency_conflicts_total_replay_attack"),
+        1
+    );
 }

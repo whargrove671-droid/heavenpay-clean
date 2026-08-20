@@ -79,7 +79,11 @@ impl InvoiceRepository for MemoryInvoiceRepo {
 
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Invoice>, PaymentRepositoryError> {
         let map = self.invoices.lock().unwrap();
-        Ok(map.values().filter(|i| i.user_id == user_id).cloned().collect())
+        Ok(map
+            .values()
+            .filter(|i| i.user_id == user_id)
+            .cloned()
+            .collect())
     }
 }
 
@@ -92,7 +96,10 @@ struct MemoryPaymentRepo {
 impl PaymentRepository for MemoryPaymentRepo {
     async fn create(&self, payment: &Payment) -> Result<(), PaymentRepositoryError> {
         let mut map = self.payments.lock().unwrap();
-        if map.values().any(|p| p.idempotency_key == payment.idempotency_key) {
+        if map
+            .values()
+            .any(|p| p.idempotency_key == payment.idempotency_key)
+        {
             return Err(PaymentRepositoryError::Conflict(
                 "idempotency key conflict".into(),
             ));
@@ -106,7 +113,10 @@ impl PaymentRepository for MemoryPaymentRepo {
         idempotency_key: Uuid,
     ) -> Result<Option<Payment>, PaymentRepositoryError> {
         let map = self.payments.lock().unwrap();
-        Ok(map.values().find(|p| p.idempotency_key == idempotency_key).cloned())
+        Ok(map
+            .values()
+            .find(|p| p.idempotency_key == idempotency_key)
+            .cloned())
     }
 
     async fn mark_succeeded(
@@ -139,7 +149,11 @@ impl PaymentRepository for MemoryPaymentRepo {
 
     async fn list_for_user(&self, user_id: Uuid) -> Result<Vec<Payment>, PaymentRepositoryError> {
         let map = self.payments.lock().unwrap();
-        Ok(map.values().filter(|p| p.user_id == user_id).cloned().collect())
+        Ok(map
+            .values()
+            .filter(|p| p.user_id == user_id)
+            .cloned()
+            .collect())
     }
 }
 
@@ -238,7 +252,9 @@ impl EntryRepository for MemoryEntryRepo {
         let mut bals = self.balances.lock().unwrap();
         let current = bals.get(&account_id).cloned().unwrap_or(Money::new(0));
         if current.amount_minor < req_balance {
-            return Err(LedgerRepositoryError::Conflict("insufficient balance".into()));
+            return Err(LedgerRepositoryError::Conflict(
+                "insufficient balance".into(),
+            ));
         }
 
         let mut map = self.entries.lock().unwrap();
@@ -372,12 +388,9 @@ impl OrderingHarness {
         let payment_repo = Arc::new(MemoryPaymentRepo::default());
         let provider = Arc::new(ControllableMockProvider::default());
 
-        let payment_service = PaymentService::new(
-            provider.clone(),
-            invoice_repo.clone(),
-            payment_repo.clone(),
-        )
-        .with_ledger(ledger_service.clone());
+        let payment_service =
+            PaymentService::new(provider.clone(), invoice_repo.clone(), payment_repo.clone())
+                .with_ledger(ledger_service.clone());
 
         Self {
             payment_service,
@@ -422,7 +435,10 @@ async fn test_provider_duplicate_settlement_webhook_is_strictly_idempotent() {
     assert_eq!(inv_after_1.status, InvoiceStatus::Settled);
 
     let entries_count_1 = harness.entry_repo.entries.lock().unwrap().len();
-    assert_eq!(entries_count_1, 1, "Exactly one ledger entry must be created");
+    assert_eq!(
+        entries_count_1, 1,
+        "Exactly one ledger entry must be created"
+    );
 
     // 3. Second duplicate webhook arrival (e.g. provider retry or network loop)
     harness
