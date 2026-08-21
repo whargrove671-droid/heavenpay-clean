@@ -283,6 +283,19 @@ mod tests {
             self.post_entry(entry).await
         }
 
+        async fn post_entry_idempotent(
+            &self,
+            entry: &JournalEntry,
+        ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
+            // Check if already exists
+            if let Some(existing) = self.find_by_idempotency_key(entry.idempotency_key).await? {
+                return Ok(Some(existing));
+            }
+            // Insert
+            self.post_entry(entry).await?;
+            Ok(None)
+        }
+
         async fn post_entry_with_balance_check(
             &self,
             entry: &JournalEntry,
