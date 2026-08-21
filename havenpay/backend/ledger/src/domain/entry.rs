@@ -77,8 +77,16 @@ impl JournalEntry {
             }
 
             match direction {
-                EntryDirection::Debit => total_debit += amount.amount_minor,
-                EntryDirection::Credit => total_credit += amount.amount_minor,
+                EntryDirection::Debit => {
+                    total_debit = total_debit
+                        .checked_add(amount.amount_minor)
+                        .ok_or_else(|| "arithmetic overflow in total debits".to_string())?;
+                }
+                EntryDirection::Credit => {
+                    total_credit = total_credit
+                        .checked_add(amount.amount_minor)
+                        .ok_or_else(|| "arithmetic overflow in total credits".to_string())?;
+                }
             }
 
             entry_lines.push(EntryLine {
