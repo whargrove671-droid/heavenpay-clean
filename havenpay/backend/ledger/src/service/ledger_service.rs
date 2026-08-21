@@ -95,16 +95,17 @@ impl LedgerService {
 
     /// Post an idempotent double-entry transaction.
     ///
-    /// The idempotency check and insert are performed within a single DB
-    /// transaction to eliminate the TOCTOU race where concurrent requests
-    /// could both pass the check before either inserts.
+    /// The idempotency check and insert are performed atomically by
+    /// `EntryRepository::post_entry_idempotent`, which eliminates the
+    /// TOCTOU race where concurrent requests could both pass the
+    /// check before either inserts.
     pub async fn post_transaction(
         &self,
         idempotency_key: Uuid,
         description: String,
         lines: Vec<(AccountId, EntryDirection, Money)>,
     ) -> Result<JournalEntry, LedgerError> {
-        // 1. Validate all accounts exist (outside txn — read-only, no race concern)
+        // 1. Validate all accounts exist (read-only, no race concern)
         for (account_id, _, _) in &lines {
             self.accounts
                 .find_by_id(*account_id)
@@ -121,46 +122,15 @@ impl LedgerService {
         let entry = JournalEntry::create(idempotency_key, description, lines)
             .map_err(LedgerError::InvalidEntry)?;
 
-        // 3. Begin DB transaction — idempotency check + insert are atomic
-        let mut tx = self.pool.begin().await.map_err(|e| LedgerError::Internal(e.into()))?;
-
-        if let Some(existing) = self
-            .entries
-            .find_by_idempotency_key_in_tx(&mut tx, idempotency_key)
-            .await?
-        {
-            // Already processed — rollback (no-op txn) and return cached entry.
-            tx.rollback().await.ok();
-            tracing::info!(idempotency_key = %idempotency_key, "returning idempotent journal entry");
-            return Ok(existing);
-        }
-
-        // 4. Insert inside the same transaction
-        match self.entries.post_entry_in_tx(&mut tx, &entry).await {
-            Ok(()) => {
-                tx.commit().await.map_err(|e| LedgerError::Internal(e.into()))?;
+        // 3. Atomic idempotency check + insert
+        match self.entries.post_entry_idempotent(&entry).await? {
+            Some(existing) => {
+                tracing::info!(idempotency_key = %idempotency_key, "returning idempotent journal entry");
+                Ok(existing)
+            }
+            None => {
                 tracing::info!(entry_id = %entry.id, idempotency_key = %idempotency_key, "posted journal entry");
                 Ok(entry)
-            }
-            Err(LedgerRepositoryError::Conflict(_)) => {
-                // Lost the race despite txn — fetch and return existing entry.
-                tx.rollback().await.ok();
-                if let Some(existing) = self
-                    .entries
-                    .find_by_idempotency_key(idempotency_key)
-                    .await?
-                {
-                    tracing::info!(idempotency_key = %idempotency_key, "returning idempotent journal entry (conflict fallback)");
-                    return Ok(existing);
-                }
-                Err(LedgerError::Conflict(format!(
-                    "idempotency key '{}' conflict but entry not found",
-                    idempotency_key
-                )))
-            }
-            Err(e) => {
-                tx.rollback().await.ok();
-                Err(e.into())
             }
         }
     }
