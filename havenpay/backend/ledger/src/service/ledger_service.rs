@@ -254,8 +254,12 @@ mod tests {
                     .cloned()
                     .unwrap_or_else(|| Money::new(0));
                 let new_bal = match line.direction {
-                    EntryDirection::Debit => current.add(line.amount),
-                    EntryDirection::Credit => current.sub(line.amount),
+                    EntryDirection::Debit => current.add(line.amount).map_err(|e| {
+                        LedgerRepositoryError::InvalidState(e.to_string())
+                    })?,
+                    EntryDirection::Credit => current.sub(line.amount).map_err(|e| {
+                        LedgerRepositoryError::InvalidState(e.to_string())
+                    })?,
                 };
                 balances.insert(line.account_id, new_bal);
             }
