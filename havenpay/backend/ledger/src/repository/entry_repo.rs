@@ -19,15 +19,33 @@ use crate::{
 #[async_trait]
 pub trait EntryRepository: Send + Sync {
     async fn post_entry(&self, entry: &JournalEntry) -> Result<(), LedgerRepositoryError>;
+
+    /// Post an entry within an externally-managed transaction.
+    async fn post_entry_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        entry: &JournalEntry,
+    ) -> Result<(), LedgerRepositoryError>;
+
     async fn find_by_id(&self, id: EntryId) -> Result<JournalEntry, LedgerRepositoryError>;
+
     async fn find_by_idempotency_key(
         &self,
         idempotency_key: Uuid,
     ) -> Result<Option<JournalEntry>, LedgerRepositoryError>;
+
+    /// Find by idempotency key within a transaction (uses FOR SHARE lock).
+    async fn find_by_idempotency_key_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        idempotency_key: Uuid,
+    ) -> Result<Option<JournalEntry>, LedgerRepositoryError>;
+
     async fn get_account_balance(
         &self,
         account_id: AccountId,
     ) -> Result<Money, LedgerRepositoryError>;
+
     async fn post_entry_with_balance_check(
         &self,
         entry: &JournalEntry,
@@ -53,7 +71,16 @@ use sqlx::Row;
 impl EntryRepository for PgEntryRepository {
     async fn post_entry(&self, entry: &JournalEntry) -> Result<(), LedgerRepositoryError> {
         let mut tx = self.pool.begin().await?;
+        self.post_entry_in_tx(&mut tx, entry).await?;
+        tx.commit().await?;
+        Ok(())
+    }
 
+    async fn post_entry_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        entry: &JournalEntry,
+    ) -> Result<(), LedgerRepositoryError> {
         // 1. Insert header
         sqlx::query(
             r#"
@@ -65,7 +92,7 @@ impl EntryRepository for PgEntryRepository {
         .bind(entry.idempotency_key)
         .bind(&entry.description)
         .bind(entry.created_at)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(|e| match e {
             sqlx::Error::Database(ref db_err) if db_err.is_unique_violation() => {
@@ -91,11 +118,10 @@ impl EntryRepository for PgEntryRepository {
             .bind(line.direction.as_str())
             .bind(line.amount.amount_minor)
             .bind(entry.created_at)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
         }
 
-        tx.commit().await?;
         Ok(())
     }
 
@@ -169,6 +195,68 @@ impl EntryRepository for PgEntryRepository {
             Some(row) => {
                 let entry_id: Uuid = row.get("id");
                 Ok(Some(self.find_by_id(EntryId(entry_id)).await?))
+            }
+            None => Ok(None),
+        }
+    }
+
+    async fn find_by_idempotency_key_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        idempotency_key: Uuid,
+    ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
+        let entry_row = sqlx::query(
+            r#"
+            SELECT id, idempotency_key, description, created_at
+            FROM journal_entries
+            WHERE idempotency_key = $1
+            FOR SHARE
+            "#,
+        )
+        .bind(idempotency_key)
+        .fetch_optional(&mut **tx)
+        .await?;
+
+        match entry_row {
+            Some(entry_row) => {
+                let entry_id: Uuid = entry_row.get("id");
+
+                let line_rows = sqlx::query(
+                    r#"
+                    SELECT id, entry_id, account_id, direction, amount_minor
+                    FROM entry_lines
+                    WHERE entry_id = $1
+                    "#,
+                )
+                .bind(entry_id)
+                .fetch_all(&mut **tx)
+                .await?;
+
+                let lines = line_rows
+                    .into_iter()
+                    .map(|r| {
+                        let dir_str: String = r.get("direction");
+                        let direction = match dir_str.as_str() {
+                            "debit" => EntryDirection::Debit,
+                            _ => EntryDirection::Credit,
+                        };
+                        EntryLine {
+                            id: r.get("id"),
+                            entry_id: EntryId(r.get("entry_id")),
+                            account_id: AccountId(r.get("account_id")),
+                            direction,
+                            amount: Money::new(r.get("amount_minor")),
+                        }
+                    })
+                    .collect();
+
+                Ok(Some(JournalEntry {
+                    id: EntryId(entry_row.get("id")),
+                    idempotency_key: entry_row.get("idempotency_key"),
+                    description: entry_row.get("description"),
+                    lines,
+                    created_at: entry_row.get("created_at"),
+                }))
             }
             None => Ok(None),
         }
@@ -263,46 +351,7 @@ impl EntryRepository for PgEntryRepository {
             )));
         }
 
-        // 1. Insert header
-        sqlx::query(
-            r#"
-            INSERT INTO journal_entries (id, idempotency_key, description, created_at)
-            VALUES ($1, $2, $3, $4)
-            "#,
-        )
-        .bind(entry.id.0)
-        .bind(entry.idempotency_key)
-        .bind(&entry.description)
-        .bind(entry.created_at)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| match e {
-            sqlx::Error::Database(ref db_err) if db_err.is_unique_violation() => {
-                LedgerRepositoryError::Conflict(format!(
-                    "idempotency key '{}' already processed",
-                    entry.idempotency_key
-                ))
-            }
-            other => LedgerRepositoryError::from(other),
-        })?;
-
-        // 2. Insert lines
-        for line in &entry.lines {
-            sqlx::query(
-                r#"
-                INSERT INTO entry_lines (id, entry_id, account_id, direction, amount_minor, created_at)
-                VALUES ($1, $2, $3, $4, $5, $6)
-                "#,
-            )
-            .bind(line.id)
-            .bind(line.entry_id.0)
-            .bind(line.account_id.0)
-            .bind(line.direction.as_str())
-            .bind(line.amount.amount_minor)
-            .bind(entry.created_at)
-            .execute(&mut *tx)
-            .await?;
-        }
+        self.post_entry_in_tx(&mut tx, entry).await?;
 
         tx.commit().await?;
         Ok(())

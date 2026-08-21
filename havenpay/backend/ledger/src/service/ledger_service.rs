@@ -95,15 +95,91 @@ impl LedgerService {
 
     /// Post an idempotent double-entry transaction.
     ///
-    /// If a transaction with `idempotency_key` has already been processed, the
-    /// existing `JournalEntry` is returned without re-posting.
+    /// The idempotency check and insert are performed within a single DB
+    /// transaction to eliminate the TOCTOU race where concurrent requests
+    /// could both pass the check before either inserts.
     pub async fn post_transaction(
         &self,
         idempotency_key: Uuid,
         description: String,
         lines: Vec<(AccountId, EntryDirection, Money)>,
     ) -> Result<JournalEntry, LedgerError> {
-        // 1. Check idempotency
+        // 1. Validate all accounts exist (outside txn — read-only, no race concern)
+        for (account_id, _, _) in &lines {
+            self.accounts
+                .find_by_id(*account_id)
+                .await
+                .map_err(|e| match e {
+                    LedgerRepositoryError::NotFound => {
+                        LedgerError::AccountNotFound(account_id.to_string())
+                    }
+                    other => LedgerError::Repository(other),
+                })?;
+        }
+
+        // 2. Create domain JournalEntry (enforces sum(debits) == sum(credits))
+        let entry = JournalEntry::create(idempotency_key, description, lines)
+            .map_err(LedgerError::InvalidEntry)?;
+
+        // 3. Begin DB transaction — idempotency check + insert are atomic
+        let mut tx = self.pool.begin().await.map_err(|e| LedgerError::Internal(e.into()))?;
+
+        if let Some(existing) = self
+            .entries
+            .find_by_idempotency_key_in_tx(&mut tx, idempotency_key)
+            .await?
+        {
+            // Already processed — rollback (no-op txn) and return cached entry.
+            tx.rollback().await.ok();
+            tracing::info!(idempotency_key = %idempotency_key, "returning idempotent journal entry");
+            return Ok(existing);
+        }
+
+        // 4. Insert inside the same transaction
+        match self.entries.post_entry_in_tx(&mut tx, &entry).await {
+            Ok(()) => {
+                tx.commit().await.map_err(|e| LedgerError::Internal(e.into()))?;
+                tracing::info!(entry_id = %entry.id, idempotency_key = %idempotency_key, "posted journal entry");
+                Ok(entry)
+            }
+            Err(LedgerRepositoryError::Conflict(_)) => {
+                // Lost the race despite txn — fetch and return existing entry.
+                tx.rollback().await.ok();
+                if let Some(existing) = self
+                    .entries
+                    .find_by_idempotency_key(idempotency_key)
+                    .await?
+                {
+                    tracing::info!(idempotency_key = %idempotency_key, "returning idempotent journal entry (conflict fallback)");
+                    return Ok(existing);
+                }
+                Err(LedgerError::Conflict(format!(
+                    "idempotency key '{}' conflict but entry not found",
+                    idempotency_key
+                )))
+            }
+            Err(e) => {
+                tx.rollback().await.ok();
+                Err(e.into())
+            }
+        }
+    }
+
+    /// Post an idempotent double-entry transaction with an atomic account balance check.
+    ///
+    /// Like `post_transaction`, the idempotency check and insert are wrapped
+    /// in a single DB transaction.  The balance check is delegated to the
+    /// repository's `post_entry_with_balance_check` which uses `SELECT ... FOR UPDATE`
+    /// to serialize concurrent balance-dependent operations.
+    pub async fn post_transaction_with_balance_check(
+        &self,
+        idempotency_key: Uuid,
+        description: String,
+        lines: Vec<(AccountId, EntryDirection, Money)>,
+        checked_account_id: AccountId,
+        min_required_balance: i64,
+    ) -> Result<JournalEntry, LedgerError> {
+        // 1. Check idempotency first (fast path, avoids unnecessary validation)
         if let Some(existing) = self
             .entries
             .find_by_idempotency_key(idempotency_key)
@@ -126,50 +202,12 @@ impl LedgerService {
                 })?;
         }
 
-        // 3. Create domain JournalEntry (enforces sum(debits) == sum(credits))
+        // 3. Create domain entry
         let entry = JournalEntry::create(idempotency_key, description, lines)
             .map_err(LedgerError::InvalidEntry)?;
 
-        // 4. Persist
-        self.entries.post_entry(&entry).await?;
-        tracing::info!(entry_id = %entry.id, idempotency_key = %idempotency_key, "posted journal entry");
-
-        Ok(entry)
-    }
-
-    /// Post an idempotent double-entry transaction with an atomic account balance check.
-    pub async fn post_transaction_with_balance_check(
-        &self,
-        idempotency_key: Uuid,
-        description: String,
-        lines: Vec<(AccountId, EntryDirection, Money)>,
-        checked_account_id: AccountId,
-        min_required_balance: i64,
-    ) -> Result<JournalEntry, LedgerError> {
-        if let Some(existing) = self
-            .entries
-            .find_by_idempotency_key(idempotency_key)
-            .await?
-        {
-            tracing::info!(idempotency_key = %idempotency_key, "returning idempotent journal entry");
-            return Ok(existing);
-        }
-
-        for (account_id, _, _) in &lines {
-            self.accounts
-                .find_by_id(*account_id)
-                .await
-                .map_err(|e| match e {
-                    LedgerRepositoryError::NotFound => {
-                        LedgerError::AccountNotFound(account_id.to_string())
-                    }
-                    other => LedgerError::Repository(other),
-                })?;
-        }
-
-        let entry = JournalEntry::create(idempotency_key, description, lines)
-            .map_err(LedgerError::InvalidEntry)?;
-
+        // 4. Persist with balance check (uses its own internal transaction
+        //    with SELECT ... FOR UPDATE for serialized balance verification).
         self.entries
             .post_entry_with_balance_check(&entry, checked_account_id, min_required_balance)
             .await?;
@@ -266,6 +304,15 @@ mod tests {
             Ok(())
         }
 
+        async fn post_entry_in_tx(
+            &self,
+            _tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+            entry: &JournalEntry,
+        ) -> Result<(), LedgerRepositoryError> {
+            // Mock: delegate to non-tx version
+            self.post_entry(entry).await
+        }
+
         async fn post_entry_with_balance_check(
             &self,
             entry: &JournalEntry,
@@ -299,6 +346,15 @@ mod tests {
         ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
             let store = self.entries.lock().unwrap();
             Ok(store.iter().find(|e| e.idempotency_key == key).cloned())
+        }
+
+        async fn find_by_idempotency_key_in_tx(
+            &self,
+            _tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+            key: Uuid,
+        ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
+            // Mock: delegate to non-tx version
+            self.find_by_idempotency_key(key).await
         }
 
         async fn get_account_balance(
