@@ -66,17 +66,41 @@ impl BalanceProjectionStore {
 
         match event.direction {
             EntryDirection::Debit => {
-                projection.total_debit =
-                    Money::new(projection.total_debit.amount_minor + event.amount.amount_minor);
+                projection.total_debit = projection
+                    .total_debit
+                    .add(event.amount)
+                    .unwrap_or_else(|_| {
+                        tracing::error!(
+                            account_id = %event.account_id,
+                            "CRITICAL: debit overflow in projection — saturating"
+                        );
+                        Money::new(i64::MAX)
+                    });
             }
             EntryDirection::Credit => {
-                projection.total_credit =
-                    Money::new(projection.total_credit.amount_minor + event.amount.amount_minor);
+                projection.total_credit = projection
+                    .total_credit
+                    .add(event.amount)
+                    .unwrap_or_else(|_| {
+                        tracing::error!(
+                            account_id = %event.account_id,
+                            "CRITICAL: credit overflow in projection — saturating"
+                        );
+                        Money::new(i64::MAX)
+                    });
             }
         }
 
-        projection.balance =
-            Money::new(projection.total_debit.amount_minor - projection.total_credit.amount_minor);
+        projection.balance = projection
+            .total_debit
+            .sub(projection.total_credit)
+            .unwrap_or_else(|_| {
+                tracing::error!(
+                    account_id = %event.account_id,
+                    "CRITICAL: balance overflow in projection — saturating"
+                );
+                Money::new(i64::MIN)
+            });
         projection.last_sequence = event.sequence;
         projection.entry_count += 1;
     }
@@ -148,8 +172,14 @@ impl BalanceProjectionStore {
         let mut total_debit = 0i64;
         let mut total_credit = 0i64;
         for projection in map.values() {
-            total_debit += projection.total_debit.amount_minor;
-            total_credit += projection.total_credit.amount_minor;
+            total_debit = match total_debit.checked_add(projection.total_debit.amount_minor) {
+                Some(v) => v,
+                None => return false, // overflow ⇒ invariant violated
+            };
+            total_credit = match total_credit.checked_add(projection.total_credit.amount_minor) {
+                Some(v) => v,
+                None => return false,
+            };
         }
         total_debit == total_credit
     }
