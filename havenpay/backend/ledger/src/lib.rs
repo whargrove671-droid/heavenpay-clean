@@ -11,7 +11,7 @@ pub mod service;
 pub use domain::{
     account::{Account, AccountId, AccountType},
     entry::{EntryDirection, EntryId, EntryLine, JournalEntry},
-    money::Money,
+    money::{Money, MoneyError},
 };
 pub use repository::{
     account_repo::{AccountRepository, PgAccountRepository},
