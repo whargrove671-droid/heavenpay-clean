@@ -212,11 +212,29 @@ impl EntryRepository for MemoryEntryRepo {
         for line in &entry.lines {
             let bal = bals.entry(line.account_id).or_insert(Money::new(0));
             match line.direction {
-                EntryDirection::Credit => bal.amount_minor += line.amount.amount_minor,
-                EntryDirection::Debit => bal.amount_minor -= line.amount.amount_minor,
+                EntryDirection::Credit => {
+                    bal.amount_minor = bal
+                        .amount_minor
+                        .checked_add(line.amount.amount_minor)
+                        .expect("balance overflow");
+                }
+                EntryDirection::Debit => {
+                    bal.amount_minor = bal
+                        .amount_minor
+                        .checked_sub(line.amount.amount_minor)
+                        .expect("balance underflow");
+                }
             }
         }
         Ok(())
+    }
+
+    async fn post_entry_in_tx(
+        &self,
+        _tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        entry: &JournalEntry,
+    ) -> Result<(), LedgerRepositoryError> {
+        self.post_entry(entry).await
     }
 
     async fn find_by_id(&self, id: EntryId) -> Result<JournalEntry, LedgerRepositoryError> {
@@ -233,6 +251,14 @@ impl EntryRepository for MemoryEntryRepo {
     ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
         let map = self.entries.lock().unwrap();
         Ok(map.get(&idempotency_key).cloned())
+    }
+
+    async fn find_by_idempotency_key_in_tx(
+        &self,
+        _tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        idempotency_key: Uuid,
+    ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
+        self.find_by_idempotency_key(idempotency_key).await
     }
 
     async fn get_account_balance(
@@ -268,8 +294,18 @@ impl EntryRepository for MemoryEntryRepo {
         for line in &entry.lines {
             let bal = bals.entry(line.account_id).or_insert(Money::new(0));
             match line.direction {
-                EntryDirection::Credit => bal.amount_minor += line.amount.amount_minor,
-                EntryDirection::Debit => bal.amount_minor -= line.amount.amount_minor,
+                EntryDirection::Credit => {
+                    bal.amount_minor = bal
+                        .amount_minor
+                        .checked_add(line.amount.amount_minor)
+                        .expect("balance overflow");
+                }
+                EntryDirection::Debit => {
+                    bal.amount_minor = bal
+                        .amount_minor
+                        .checked_sub(line.amount.amount_minor)
+                        .expect("balance underflow");
+                }
             }
         }
         Ok(())
