@@ -237,6 +237,17 @@ impl EntryRepository for MemoryEntryRepo {
         self.post_entry(entry).await
     }
 
+    async fn post_entry_idempotent(
+        &self,
+        entry: &JournalEntry,
+    ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
+        if let Some(existing) = self.find_by_idempotency_key(entry.idempotency_key).await? {
+            return Ok(Some(existing));
+        }
+        self.post_entry(entry).await?;
+        Ok(None)
+    }
+
     async fn find_by_id(&self, id: EntryId) -> Result<JournalEntry, LedgerRepositoryError> {
         let map = self.entries.lock().unwrap();
         map.values()
