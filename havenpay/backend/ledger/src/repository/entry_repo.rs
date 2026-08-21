@@ -139,6 +139,42 @@ impl EntryRepository for PgEntryRepository {
         Ok(())
     }
 
+    async fn post_entry_idempotent(
+        &self,
+        entry: &JournalEntry,
+    ) -> Result<Option<JournalEntry>, LedgerRepositoryError> {
+        let mut tx = self.pool.begin().await?;
+
+        // Check for existing entry inside the transaction (FOR SHARE lock).
+        if let Some(existing) = self
+            .find_by_idempotency_key_in_tx(&mut tx, entry.idempotency_key)
+            .await?
+        {
+            tx.rollback().await.ok();
+            return Ok(Some(existing));
+        }
+
+        // Insert inside the same transaction.
+        match self.post_entry_in_tx(&mut tx, entry).await {
+            Ok(()) => {
+                tx.commit().await?;
+                Ok(None) // Successfully inserted
+            }
+            Err(LedgerRepositoryError::Conflict(_)) => {
+                // Lost the race — fetch and return the winner's entry.
+                tx.rollback().await.ok();
+                let existing = self
+                    .find_by_idempotency_key(entry.idempotency_key)
+                    .await?;
+                Ok(existing.or(None))
+            }
+            Err(e) => {
+                tx.rollback().await.ok();
+                Err(e)
+            }
+        }
+    }
+
     async fn find_by_id(&self, id: EntryId) -> Result<JournalEntry, LedgerRepositoryError> {
         let entry_row = sqlx::query(
             r#"
