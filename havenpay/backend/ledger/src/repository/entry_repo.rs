@@ -27,6 +27,20 @@ pub trait EntryRepository: Send + Sync {
         entry: &JournalEntry,
     ) -> Result<(), LedgerRepositoryError>;
 
+    /// Atomically check idempotency and insert the entry.
+    ///
+    /// Returns `Ok(None)` if the entry was inserted successfully.
+    /// Returns `Ok(Some(existing))` if an entry with the same idempotency key
+    /// was already committed.
+    ///
+    /// The Postgres implementation wraps the check + insert in a single
+    /// transaction with `FOR SHARE` row-locking, eliminating the TOCTOU
+    /// race between `find_by_idempotency_key` and `post_entry`.
+    async fn post_entry_idempotent(
+        &self,
+        entry: &JournalEntry,
+    ) -> Result<Option<JournalEntry>, LedgerRepositoryError>;
+
     async fn find_by_id(&self, id: EntryId) -> Result<JournalEntry, LedgerRepositoryError>;
 
     async fn find_by_idempotency_key(
