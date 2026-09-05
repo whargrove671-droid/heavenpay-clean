@@ -67,6 +67,17 @@ impl PaymentService {
         description: String,
         expiry_secs: u32,
     ) -> Result<Invoice, PaymentServiceError> {
+        if amount_msat < 1000 {
+            return Err(PaymentServiceError::Conflict(
+                "deposit invoice amount must be at least 1,000 msat (1 satoshi)".to_string(),
+            ));
+        }
+        if amount_msat > 2_100_000_000_000_000_000 {
+            return Err(PaymentServiceError::Conflict(
+                "deposit invoice amount exceeds maximum monetary limit".to_string(),
+            ));
+        }
+
         let res = self
             .provider
             .create_invoice(amount_msat, &description, expiry_secs)
@@ -133,26 +144,39 @@ impl PaymentService {
                 .list_accounts()
                 .await
                 .map_err(|e| PaymentServiceError::Internal(e.into()))?;
-            let liquidity_acc = accounts.iter().find(|a| a.code == "1000");
-            let user_code = format!("2000-{}", invoice.user_id);
-            let liability_acc = accounts
-                .iter()
-                .find(|a| a.code == user_code)
-                .or_else(|| accounts.iter().find(|a| a.code == "2000"));
-            let fee_acc = accounts.iter().find(|a| a.code == "4000");
+            let liquidity_acc = accounts.iter().find(|a| a.code == "1000").ok_or_else(|| {
+                PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
+            })?;
+            // Get or atomically create isolated user liability account (2000-{user_id})
+            let liability_acc = ledger
+                .get_or_create_user_account(invoice.user_id)
+                .await
+                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
+            let fee_acc = accounts.iter().find(|a| a.code == "4000").ok_or_else(|| {
+                PaymentServiceError::Internal(anyhow::anyhow!("fee revenue account 4000 not found"))
+            })?;
 
-            if let (Some(liq), Some(liab), Some(fee)) = (liquidity_acc, liability_acc, fee_acc) {
-                let amount_sats = (invoice.amount_msat / 1000) as i64;
+            let amount_sats = (invoice.amount_msat / 1000) as i64;
+            if amount_sats > 0 {
                 let fee_sats = amount_sats / 100; // Transparent 1% platform fee
                 let user_sats = amount_sats - fee_sats;
 
                 let idempotency_key = Uuid::new_v5(&Uuid::NAMESPACE_OID, payment_hash.as_bytes());
 
-                let lines = vec![
-                    (liq.id, EntryDirection::Debit, Money::new(amount_sats)),
-                    (liab.id, EntryDirection::Credit, Money::new(user_sats)),
-                    (fee.id, EntryDirection::Credit, Money::new(fee_sats)),
-                ];
+                // SEC-CRIT-01: When fee_sats == 0 (<100 sat micropayments), avoid zero-amount lines
+                // which violate ledger positive-amount invariants and DB check constraints.
+                let lines = if fee_sats > 0 {
+                    vec![
+                        (liquidity_acc.id, EntryDirection::Debit, Money::new(amount_sats)),
+                        (liability_acc.id, EntryDirection::Credit, Money::new(user_sats)),
+                        (fee_acc.id, EntryDirection::Credit, Money::new(fee_sats)),
+                    ]
+                } else {
+                    vec![
+                        (liquidity_acc.id, EntryDirection::Debit, Money::new(amount_sats)),
+                        (liability_acc.id, EntryDirection::Credit, Money::new(amount_sats)),
+                    ]
+                };
 
                 // This is idempotent — safe to retry.
                 if let Err(e) = ledger
