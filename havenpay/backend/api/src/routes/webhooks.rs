@@ -219,6 +219,11 @@ async fn handle_lightning_webhook(
         }
     };
 
+    // OpenTelemetry W3C Distributed Trace Context Extraction
+    if let Some(tp) = headers.get("traceparent").and_then(|v| v.to_str().ok()) {
+        tracing::info!(traceparent = %tp, "received webhook with distributed trace context");
+    }
+
     // Layer 2: Temporal & Clock Sanity (|t_server - t_event| <= 300s)
     let now = chrono::Utc::now().timestamp();
     if (now - timestamp).abs() > 300 {
