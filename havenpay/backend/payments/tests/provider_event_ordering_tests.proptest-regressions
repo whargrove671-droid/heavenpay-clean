@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc accd9d531dad95a3c6c3845991e08e950366dd112b2d9e9d87105dac51b99bef # shrinks to amount_sats = 100, webhook_burst_count = 1
