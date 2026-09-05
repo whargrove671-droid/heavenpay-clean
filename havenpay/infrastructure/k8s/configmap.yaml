@@ -11,3 +11,4 @@ data:
   HAVENPAY__WEBAUTHN__RP_ID: "havenpay.io"
   HAVENPAY__WEBAUTHN__RP_NAME: "HavenPay Production"
   HAVENPAY__WEBAUTHN__RP_ORIGIN: "https://havenpay.io"
+  HAVENPAY__RATE_LIMIT__REDIS_URL: "redis://havenpay-redis:6379/0"
