@@ -221,6 +221,17 @@ impl PaymentService {
         amount_msat: u64,
         idempotency_key: Uuid,
     ) -> Result<Payment, PaymentServiceError> {
+        if amount_msat < 1000 {
+            return Err(PaymentServiceError::Conflict(
+                "payment amount must be at least 1,000 msat (1 satoshi)".to_string(),
+            ));
+        }
+        if amount_msat > 2_100_000_000_000_000_000 {
+            return Err(PaymentServiceError::Conflict(
+                "payment amount exceeds maximum monetary limit".to_string(),
+            ));
+        }
+
         // 1. Idempotency check
         let existing_opt = self
             .payments

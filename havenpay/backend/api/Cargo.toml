@@ -43,6 +43,8 @@ utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
+subtle = { workspace = true }
+openssl = { workspace = true }
 
 [dev-dependencies]
 axum-test = "21"

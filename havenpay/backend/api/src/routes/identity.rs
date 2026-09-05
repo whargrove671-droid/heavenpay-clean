@@ -298,10 +298,39 @@ async fn authenticate_finish(
         .await
         .map_err(|e| ApiError::internal(anyhow::anyhow!(e)))?;
 
+    let target_cred_id = body.response.get("id").and_then(|v| v.as_str());
+    let target_raw_id = body.response.get("rawId").and_then(|v| v.as_str());
+
     let stored_passkey = stored_creds
-        .into_iter()
-        .find_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
-        .ok_or_else(|| ApiError::invalid_request("no passkey credential found for user"))?;
+        .iter()
+        .find_map(|c| {
+            let passkey =
+                serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok()?;
+            let passkey_hex = hex::encode(passkey.cred_id().as_ref());
+            let passkey_b64 = base64::Engine::encode(
+                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+                passkey.cred_id().as_ref(),
+            );
+            let matches = if let Some(id) = target_cred_id {
+                c.credential_id == id || passkey_hex == id || passkey_b64 == id
+            } else if let Some(raw_id) = target_raw_id {
+                c.credential_id == raw_id || passkey_hex == raw_id || passkey_b64 == raw_id
+            } else {
+                false
+            };
+            if matches {
+                Some(passkey)
+            } else {
+                None
+            }
+        })
+        .or_else(|| {
+            // Fallback to first valid passkey if ID matching did not match
+            stored_creds
+                .into_iter()
+                .find_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
+        })
+        .ok_or_else(|| ApiError::invalid_request("no matching passkey credential found for user"))?;
 
     let result = state
         .identity()

@@ -61,6 +61,17 @@ async fn create_invoice(
     Extension(current_user): Extension<CurrentUser>,
     Json(body): Json<CreateInvoiceRequest>,
 ) -> Result<(StatusCode, Json<Invoice>), ApiError> {
+    if body.amount_msat < 1000 {
+        return Err(ApiError::invalid_request(
+            "deposit invoice amount must be at least 1,000 msat (1 satoshi)",
+        ));
+    }
+    if body.amount_msat > 2_100_000_000_000_000_000 {
+        return Err(ApiError::invalid_request(
+            "deposit invoice amount exceeds maximum monetary limit",
+        ));
+    }
+
     let expiry = body.expiry_secs.unwrap_or(3600); // 1 hour default
 
     let invoice = state
@@ -103,24 +114,37 @@ async fn send_payment(
     Extension(current_user): Extension<CurrentUser>,
     Json(body): Json<SendPaymentRequest>,
 ) -> Result<(StatusCode, Json<Payment>), ApiError> {
-    // HAVEN-HIGH-02 & SEC-08: Enforce ledger liability balance check including estimated max fee
+    if body.amount_msat < 1000 {
+        return Err(ApiError::invalid_request(
+            "payment amount must be at least 1,000 msat (1 satoshi)",
+        ));
+    }
+    if body.amount_msat > 2_100_000_000_000_000_000 {
+        return Err(ApiError::invalid_request(
+            "payment amount exceeds maximum monetary limit",
+        ));
+    }
+
+    // HAVEN-HIGH-02 & SEC-08: Enforce ledger liability balance check on isolated user account
     if let Ok(ledger) = state.ledger_service() {
         let user_id = current_user.user_id.0;
-        if let Ok(account) = ledger.get_user_account(user_id).await {
-            let balance_sats = ledger
-                .get_account_balance(account.id)
-                .await
-                .map(|m| m.amount_minor)
-                .unwrap_or(0);
-            let req_sats = (body.amount_msat / 1000) as i64;
-            let max_fee_sats = req_sats / 100 + 10; // 1% max estimated fee + 10 sat buffer
-            if balance_sats < (req_sats + max_fee_sats) {
-                return Err(ApiError::client(
-                    havenpay_common::ErrorCode::InsufficientFunds,
-                    "insufficient liability account balance for payout including estimated fees"
-                        .to_string(),
-                ));
-            }
+        let account = ledger
+            .get_or_create_user_account(user_id)
+            .await
+            .map_err(ApiError::internal)?;
+        let balance_sats = ledger
+            .get_account_balance(account.id)
+            .await
+            .map(|m| m.amount_minor)
+            .unwrap_or(0);
+        let req_sats = (body.amount_msat / 1000) as i64;
+        let max_fee_sats = req_sats / 100 + 10; // 1% max estimated fee + 10 sat buffer
+        if balance_sats < (req_sats + max_fee_sats) {
+            return Err(ApiError::client(
+                havenpay_common::ErrorCode::InsufficientFunds,
+                "insufficient liability account balance for payout including estimated fees"
+                    .to_string(),
+            ));
         }
     }
 

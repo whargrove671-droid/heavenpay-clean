@@ -91,7 +91,7 @@ async fn list_accounts(
         let user_code = format!("2000-{}", current_user.user_id.0);
         let user_accounts: Vec<Account> = accounts
             .into_iter()
-            .filter(|a| a.code == user_code || a.code == "2000")
+            .filter(|a| a.code == user_code)
             .collect();
         Ok(Json(user_accounts))
     }
@@ -167,7 +167,7 @@ async fn get_account_balance(
 
     let ledger = state.ledger_service()?;
 
-    // Enforce authorization for non-admin users
+    // Enforce authorization for non-admin users: only their own 2000-{user_id} account
     if !current_user
         .roles
         .contains(&havenpay_identity::domain::role::Role::Admin)
@@ -177,7 +177,7 @@ async fn get_account_balance(
 
         if let Some(acc) = target_account {
             let expected_user_code = format!("2000-{}", current_user.user_id.0);
-            if acc.code != expected_user_code && acc.code != "2000" {
+            if acc.code != expected_user_code {
                 return Err(ApiError::client(
                     havenpay_common::ErrorCode::Forbidden,
                     "access denied to account balance",
