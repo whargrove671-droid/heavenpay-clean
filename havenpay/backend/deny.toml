@@ -37,6 +37,8 @@ allow = [
     "CC0-1.0",
     "Zlib",
     "OpenSSL",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
 ]
 # Treat confidence threshold for licence detection.
 confidence-threshold = 0.8
