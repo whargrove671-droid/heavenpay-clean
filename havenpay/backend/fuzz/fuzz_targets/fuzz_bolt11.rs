@@ -29,7 +29,7 @@ fuzz_target!(|data: &[u8]| {
                 raw_str.to_string(),
                 amount_msat,
                 "Fuzzing invoice".to_string(),
-                3600,
+                chrono::Utc::now(),
             );
         }
     }
