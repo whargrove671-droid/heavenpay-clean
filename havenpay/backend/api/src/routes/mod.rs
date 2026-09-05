@@ -7,3 +7,4 @@ pub mod identity;
 pub mod ledger;
 pub mod payments;
 pub mod treasury;
+pub mod webhooks;

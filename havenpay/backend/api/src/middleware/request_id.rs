@@ -29,11 +29,10 @@ pub async fn request_id_middleware(mut request: Request, next: Next) -> Response
         .extensions_mut()
         .insert(RequestId(request_id.clone()));
 
-    // Insert a tracing span field.
+    // Insert a tracing span field and instrument the downstream pipeline.
+    use tracing::Instrument;
     let span = tracing::info_span!("request", request_id = %request_id);
-    let _guard = span.enter();
-
-    let mut response = next.run(request).await;
+    let mut response = next.run(request).instrument(span).await;
 
     // Echo the request ID back.
     if let Ok(val) = HeaderValue::from_str(&request_id) {

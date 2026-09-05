@@ -86,14 +86,38 @@ export interface FinancialComplianceReport {
 }
 
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
-const API_BASE = configuredApiBase
+export const API_BASE = configuredApiBase
   ? configuredApiBase
   : import.meta.env.PROD
     ? (() => { throw new Error('VITE_API_BASE_URL environment variable is required in production'); })()
     : 'http://localhost:8080';
 
+const TOKEN_KEY = 'havenpay_bearer_token';
+
+export function getAuthToken(): string | null {
+  return typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+}
+
+export function setAuthToken(token: string | null): void {
+  if (typeof window !== 'undefined') {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export async function fetchMe(): Promise<UserProfile | null> {
-  const res = await fetch(`${API_BASE}/v1/users/me`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/v1/users/me`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
   if (!res.ok) return null;
   return await res.json();
 }
@@ -105,6 +129,7 @@ export async function createDepositInvoice(amount_msat: number, description: str
     headers: {
       'Content-Type': 'application/json',
       'Idempotency-Key': key,
+      ...authHeaders(),
     },
     credentials: 'include',
     body: JSON.stringify({ amount_msat, description, idempotency_key: key }),
@@ -122,6 +147,7 @@ export async function sendPayment(bolt11: string, amount_msat: number, idempoten
     headers: {
       'Content-Type': 'application/json',
       'Idempotency-Key': idempotency_key,
+      ...authHeaders(),
     },
     credentials: 'include',
     body: JSON.stringify({ bolt11, amount_msat, idempotency_key }),
@@ -134,7 +160,10 @@ export async function sendPayment(bolt11: string, amount_msat: number, idempoten
 }
 
 export async function fetchHistory(): Promise<{ invoices: Invoice[]; payments: Payment[] }> {
-  const res = await fetch(`${API_BASE}/v1/payments/history`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/v1/payments/history`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({}));
     throw new Error(errorBody.error?.message || 'Failed to fetch payment history');
@@ -143,19 +172,28 @@ export async function fetchHistory(): Promise<{ invoices: Invoice[]; payments: P
 }
 
 export async function fetchAccounts(): Promise<Account[]> {
-  const res = await fetch(`${API_BASE}/v1/ledger/accounts`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/v1/ledger/accounts`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
   if (!res.ok) throw new Error('Failed to fetch accounts');
   return await res.json();
 }
 
 export async function fetchPolicies(): Promise<PolicyRule[]> {
-  const res = await fetch(`${API_BASE}/v1/treasury/policies`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/v1/treasury/policies`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
   if (!res.ok) throw new Error('Failed to fetch policies');
   return await res.json();
 }
 
 export async function fetchComplianceReport(): Promise<FinancialComplianceReport> {
-  const res = await fetch(`${API_BASE}/v1/treasury/reports/financial`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/v1/treasury/reports/financial`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
   if (!res.ok) throw new Error('Failed to fetch compliance report');
   return await res.json();
 }

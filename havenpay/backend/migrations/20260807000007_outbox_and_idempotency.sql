@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS outbox_events (
     event_type      VARCHAR(128) NOT NULL,
     payload         JSONB NOT NULL,
     status          VARCHAR(16) NOT NULL DEFAULT 'pending'
-                        CHECK (status IN ('pending', 'published', 'failed')),
+                        CHECK (status IN ('pending', 'published', 'failed', 'dead_letter')),
     retry_count     INT NOT NULL DEFAULT 0,
     max_retries     INT NOT NULL DEFAULT 5,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),

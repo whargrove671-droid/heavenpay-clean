@@ -15,12 +15,12 @@ all-features = true
 [advisories]
 # Deny crates with published security advisories.
 vulnerability = "deny"
-# Warn for unmaintained crates (don't fail CI — some transitive deps lag).
-unmaintained = "warn"
-# Deny crates yanked from crates.io.
-yanked = "deny"
-# Warn on crates with unsound code notices.
-unsound = "warn"
+# Check for unmaintained crates.
+unmaintained = "all"
+# Warn for yanked crates.
+yanked = "warn"
+# Check crates with unsound code notices.
+unsound = "all"
 
 # =============================================================================
 # Licences

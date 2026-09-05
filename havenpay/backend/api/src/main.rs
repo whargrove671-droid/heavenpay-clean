@@ -168,7 +168,8 @@ async fn main() -> anyhow::Result<()> {
         .merge(routes::identity::router())
         .merge(routes::ledger::router())
         .merge(routes::payments::router())
-        .merge(routes::treasury::router());
+        .merge(routes::treasury::router())
+        .merge(routes::webhooks::router());
 
     // Gate Swagger UI documentation in production
     if config.server.environment != "production" {
@@ -208,10 +209,13 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("outbox publisher started");
 
     // Serve with graceful shutdown on SIGTERM / Ctrl+C.
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .context("server error")?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .context("server error")?;
 
     // Signal the outbox publisher to stop.
     let _ = shutdown_tx.send(true);

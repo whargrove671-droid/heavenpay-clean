@@ -44,6 +44,18 @@ impl RateLimiter {
         let now = Instant::now();
         let mut map = self.attempts.lock().unwrap_or_else(|e| e.into_inner());
 
+        // Memory exhaustion defense: prune empty entries when map grows
+        if map.len() > 5_000 {
+            let window = self.window;
+            map.retain(|_, ts| {
+                ts.retain(|t| now.duration_since(*t) < window);
+                !ts.is_empty()
+            });
+            if map.len() > 10_000 {
+                map.clear();
+            }
+        }
+
         let timestamps = map.entry(key.to_string()).or_default();
 
         // Retain timestamps within window
@@ -65,8 +77,8 @@ impl RateLimiter {
 /// Rate limiting middleware function.
 ///
 /// Client IP resolution: prefers the actual TCP peer address via
-/// `ConnectInfo<SocketAddr>` to prevent spoofing.  Falls back to
-/// `X-Forwarded-For` / `X-Real-Ip` headers only when `ConnectInfo` is
+/// `ConnectInfo<SocketAddr>` to prevent spoofing. Falls back to
+/// sanitized `X-Forwarded-For` / `X-Real-Ip` headers only when `ConnectInfo` is
 /// unavailable (e.g., unit tests).
 pub async fn rate_limit_middleware(
     State(state): State<AppState>,
@@ -80,13 +92,19 @@ pub async fn rate_limit_middleware(
         .map(|ci| ci.0.ip().to_string())
         .unwrap_or_else(|| {
             // Fallback for environments without ConnectInfo.
-            request
+            let raw_header = request
                 .headers()
                 .get("x-forwarded-for")
                 .or_else(|| request.headers().get("x-real-ip"))
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("127.0.0.1")
-                .to_string()
+                .and_then(|v| v.to_str().ok());
+
+            if let Some(header_val) = raw_header {
+                let first_ip = header_val.split(',').next().unwrap_or("").trim();
+                if first_ip.parse::<std::net::IpAddr>().is_ok() {
+                    return first_ip.to_string();
+                }
+            }
+            "127.0.0.1".to_string()
         });
 
     let path = request.uri().path().to_string();
