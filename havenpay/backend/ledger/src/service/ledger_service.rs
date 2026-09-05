@@ -437,41 +437,37 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_get_user_account_with_fallback() {
+    async fn test_get_and_create_user_account_isolation() {
         let (service, _, _) = build_service();
         let user_id = Uuid::new_v4();
 
-        // Fallback account 2000 doesn't exist yet
+        // User account doesn't exist yet: returns AccountNotFound (no unsafe fallback to 2000)
         let err = service.get_user_account(user_id).await;
         assert!(matches!(err, Err(LedgerError::AccountNotFound(_))));
 
-        // Create fallback account 2000
-        service
-            .create_account(
-                "2000".to_string(),
-                "Customer Liability".to_string(),
-                AccountType::Liability,
-                "SATS".to_string(),
-            )
-            .await
-            .unwrap();
+        // Create isolated user account 2000-<user_id> via get_or_create_user_account
+        let user_acc = service.get_or_create_user_account(user_id).await.unwrap();
+        assert_eq!(user_acc.code, format!("2000-{}", user_id));
+        assert_eq!(user_acc.account_type, AccountType::Liability);
 
-        let fallback_acc = service.get_user_account(user_id).await.unwrap();
-        assert_eq!(fallback_acc.code, "2000");
-
-        // Create specific user account USER_<id>
-        let specific_acc = service
-            .create_account(
-                format!("USER_{user_id}"),
-                "User Specific".to_string(),
-                AccountType::Liability,
-                "SATS".to_string(),
-            )
-            .await
-            .unwrap();
-
+        // Fetching existing account returns the exact same account
         let found = service.get_user_account(user_id).await.unwrap();
-        assert_eq!(found.id, specific_acc.id);
+        assert_eq!(found.id, user_acc.id);
+
+        // Legacy USER_<id> accounts are also resolved
+        let legacy_user_id = Uuid::new_v4();
+        let legacy_acc = service
+            .create_account(
+                format!("USER_{legacy_user_id}"),
+                "Legacy User".to_string(),
+                AccountType::Liability,
+                "SATS".to_string(),
+            )
+            .await
+            .unwrap();
+
+        let legacy_found = service.get_user_account(legacy_user_id).await.unwrap();
+        assert_eq!(legacy_found.id, legacy_acc.id);
     }
 
     #[tokio::test]
