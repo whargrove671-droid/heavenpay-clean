@@ -29,6 +29,7 @@ use havenpay_common::ErrorCode;
 /// ARGV[3]: max allowed attempts in the window
 ///
 /// Returns: `{1, 0}` if allowed; `{0, retry_after_secs}` if rate limited.
+#[allow(dead_code)]
 pub const REDIS_SLIDING_WINDOW_LUA: &str = r#"
 local key = KEYS[1]
 local now = tonumber(ARGV[1])
@@ -64,6 +65,7 @@ pub struct RateLimiter {
     max_attempts: u32,
     window: Duration,
     attempts: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
+    #[allow(dead_code)]
     redis_endpoint: Option<String>,
 }
 
@@ -81,17 +83,20 @@ impl RateLimiter {
     }
 
     /// Explicitly configure a Redis/Valkey endpoint for distributed multi-node clusters.
+    #[allow(dead_code)]
     pub fn with_redis(mut self, redis_endpoint: impl Into<String>) -> Self {
         self.redis_endpoint = Some(redis_endpoint.into());
         self
     }
 
     /// Whether this rate limiter is configured with a distributed Redis/Valkey backend.
+    #[allow(dead_code)]
     pub fn is_distributed(&self) -> bool {
         self.redis_endpoint.is_some()
     }
 
     /// The configured Redis/Valkey endpoint URL, if any.
+    #[allow(dead_code)]
     pub fn redis_endpoint(&self) -> Option<&str> {
         self.redis_endpoint.as_deref()
     }
