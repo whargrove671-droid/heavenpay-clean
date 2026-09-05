@@ -120,7 +120,7 @@ impl KeystoreVerifier for Secp256k1HsmVerifier {
             let matched = officer_keys.iter().find(|k| {
                 k.is_active
                     && k.public_key_hex == clean_pubkey_hex
-                    && key_id.map_or(true, |kid| k.key_id == kid)
+                    && key_id.is_none_or(|kid| k.key_id == kid)
             });
 
             if matched.is_none() {
