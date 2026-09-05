@@ -87,6 +87,12 @@ jobs:
         run: cargo test --all-targets
 
 
+      # ---- Database Migration Pipeline ----
+      - name: Database Migration Pipeline (Roll-Forward & Schema Integrity Gate)
+        env:
+          DATABASE_URL: postgres://havenpay:havenpay_test@localhost:5432/havenpay_test
+        run: bash ../scripts/test-migration-pipeline.sh
+
       # ---- Security audit ----
       - name: Security audit
         uses: rustsec/audit-check@v2.0.0
@@ -97,7 +103,6 @@ jobs:
       # ---- Licence check ----
       - name: Licence & advisory check
         uses: EmbarkStudios/cargo-deny-action@v2
-        continue-on-error: true
         with:
           command: check
           manifest-path: havenpay/backend/Cargo.toml
