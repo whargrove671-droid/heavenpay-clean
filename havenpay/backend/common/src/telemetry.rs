@@ -148,6 +148,22 @@ mod tests {
     }
 
     #[test]
+    fn test_w3c_traceparent_format_extraction() {
+        use opentelemetry::trace::TraceContextExt;
+        let mut headers = HashMap::new();
+        headers.insert(
+            "traceparent".to_string(),
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_string(),
+        );
+        let cx = extract_trace_context(&headers);
+        let span = cx.span();
+        let span_ctx = span.span_context();
+        assert!(span_ctx.is_valid());
+        assert_eq!(span_ctx.trace_id().to_string(), "4bf92f3577b34da6a3ce929d0e0e4736");
+        assert_eq!(span_ctx.span_id().to_string(), "00f067aa0ba902b7");
+    }
+
+    #[test]
     fn test_shutdown_telemetry_no_panic() {
         shutdown_telemetry();
     }
