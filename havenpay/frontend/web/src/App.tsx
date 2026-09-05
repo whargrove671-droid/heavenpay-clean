@@ -15,12 +15,14 @@ import {
   Payment,
   fetchMe,
   fetchHistory,
-  fetchAccounts
+  fetchAccounts,
+  getAuthToken,
+  setAuthToken,
 } from './services/api';
 
 export const App: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => !!getAuthToken());
   const [activeTab, setActiveTab] = useState<'wallet' | 'ledger' | 'admin'>('wallet');
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -31,8 +33,10 @@ export const App: React.FC = () => {
   const [isSendOpen, setIsSendOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    loadInitialData();
-  }, []);
+    if (isAuthenticated) {
+      loadInitialData();
+    }
+  }, [isAuthenticated]);
 
   const loadInitialData = async () => {
     try {
@@ -64,6 +68,8 @@ export const App: React.FC = () => {
   };
 
   const handleLogout = () => {
+    setAuthToken(null);
+    setUser(null);
     setIsAuthenticated(false);
   };
 
