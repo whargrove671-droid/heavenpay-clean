@@ -15,6 +15,7 @@ use crate::{
         approval_repo::ApprovalRepository,
         policy_repo::{PolicyRepository, TreasuryRepositoryError},
     },
+    service::keystore::{KeystoreError, KeystoreVerifier},
 };
 use havenpay_ledger::{service::reconciliation::ReconciliationReport, LedgerService};
 
@@ -26,6 +27,8 @@ pub enum TreasuryError {
     Conflict(String),
     #[error("repository error: {0}")]
     Repository(#[from] TreasuryRepositoryError),
+    #[error("keystore error: {0}")]
+    Keystore(#[from] KeystoreError),
     #[error("internal error: {0}")]
     Internal(#[from] anyhow::Error),
 }
@@ -43,6 +46,7 @@ pub struct TreasuryService {
     policies: Arc<dyn PolicyRepository>,
     approvals: Arc<dyn ApprovalRepository>,
     ledger: Option<LedgerService>,
+    keystore: Option<Arc<dyn KeystoreVerifier>>,
 }
 
 impl TreasuryService {
@@ -54,11 +58,17 @@ impl TreasuryService {
             policies,
             approvals,
             ledger: None,
+            keystore: None,
         }
     }
 
     pub fn with_ledger(mut self, ledger: LedgerService) -> Self {
         self.ledger = Some(ledger);
+        self
+    }
+
+    pub fn with_keystore(mut self, keystore: Arc<dyn KeystoreVerifier>) -> Self {
+        self.keystore = Some(keystore);
         self
     }
 
