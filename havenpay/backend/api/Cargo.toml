@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 description = "HavenPay API server — routing, validation, middleware, and health endpoints"
 
 [lib]
