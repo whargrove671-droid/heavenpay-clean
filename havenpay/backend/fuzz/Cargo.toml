@@ -13,6 +13,8 @@ license = "MIT"
 [package.metadata]
 cargo-fuzz = true
 
+[workspace]
+
 [dependencies]
 libfuzzer-sys = "0.4"
 havenpay-ledger = { path = "../ledger" }
