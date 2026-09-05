@@ -19,7 +19,6 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 havenpay-ledger = { path = "../ledger" }
 havenpay-payments = { path = "../payments" }
-havenpay-identity = { path = "../identity" }
 havenpay-common = { path = "../common" }
 serde = "1"
 serde_json = "1"

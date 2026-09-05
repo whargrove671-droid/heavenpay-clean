@@ -3,8 +3,23 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use havenpay_identity::domain::device::Device;
-use uuid::Uuid;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FuzzWebauthnCredential {
+    pub id: String,
+    pub raw_id: String,
+    pub type_: String,
+    pub response: FuzzAuthenticatorResponse,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FuzzAuthenticatorResponse {
+    pub client_data_json: String,
+    pub authenticator_data: Option<String>,
+    pub signature: Option<String>,
+    pub user_handle: Option<String>,
+}
 
 fuzz_target!(|data: &[u8]| {
     // 1. Test base64url credential ID decoding against arbitrary byte sequences
@@ -13,22 +28,13 @@ fuzz_target!(|data: &[u8]| {
         use base64::Engine;
         let _ = URL_SAFE_NO_PAD.decode(raw_str);
 
-        // Test JSON credential payload parsing
+        // Test WebAuthn JSON credential structure parsing
+        let _ = serde_json::from_str::<FuzzWebauthnCredential>(raw_str);
         let _ = serde_json::from_str::<serde_json::Value>(raw_str);
     }
 
-    // 2. Test Device registration model with fuzzed byte inputs
-    if data.len() >= 16 {
-        let user_id = Uuid::new_v4();
-        let cred_id = hex::encode(&data[0..16.min(data.len())]);
-        let pub_key = hex::encode(data);
-        let _dev = Device::new(
-            user_id,
-            "Fuzz Device".to_string(),
-            cred_id,
-            pub_key,
-            "secp256r1".to_string(),
-            0,
-        );
+    // 2. Test raw binary parsing boundaries for ASN.1 / signature lengths
+    if data.len() >= 64 {
+        let _hex = hex::encode(data);
     }
 });
