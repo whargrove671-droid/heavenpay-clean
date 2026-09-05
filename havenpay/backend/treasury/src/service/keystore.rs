@@ -154,7 +154,7 @@ impl KeystoreVerifier for Secp256k1HsmVerifier {
 mod tests {
     use super::*;
     use k256::ecdsa::{signature::Signer, SigningKey};
-    use rand::rngs::OsRng;
+    use k256::elliptic_curve::rand_core::OsRng;
 
     #[tokio::test]
     async fn test_hsm_signature_verification_success() {

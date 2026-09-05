@@ -378,7 +378,7 @@ mod tests {
     async fn test_approval_workflow_with_cryptographic_signatures() {
         use crate::service::keystore::Secp256k1HsmVerifier;
         use k256::ecdsa::{signature::Signer, SigningKey};
-        use rand::rngs::OsRng;
+        use k256::elliptic_curve::rand_core::OsRng;
 
         let (service, _, _) = build_service();
         let hsm_verifier = Arc::new(Secp256k1HsmVerifier::new());
@@ -423,7 +423,7 @@ mod tests {
     async fn test_approval_workflow_rejects_forged_signature() {
         use crate::service::keystore::Secp256k1HsmVerifier;
         use k256::ecdsa::{signature::Signer, SigningKey};
-        use rand::rngs::OsRng;
+        use k256::elliptic_curve::rand_core::OsRng;
 
         let (service, _, _) = build_service();
         let hsm_verifier = Arc::new(Secp256k1HsmVerifier::new());
