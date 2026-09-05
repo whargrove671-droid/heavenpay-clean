@@ -1,0 +1,44 @@
+# Copyright (c) 2026 HavenPay Technologies Limited
+# =============================================================================
+# HavenPay — cargo-fuzz targets package
+# =============================================================================
+
+[package]
+name = "havenpay-fuzz"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+havenpay-ledger = { path = "../ledger" }
+havenpay-payments = { path = "../payments" }
+havenpay-identity = { path = "../identity" }
+havenpay-common = { path = "../common" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+
+[[bin]]
+name = "fuzz_bolt11"
+path = "fuzz_targets/fuzz_bolt11.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_webauthn"
+path = "fuzz_targets/fuzz_webauthn.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_money"
+path = "fuzz_targets/fuzz_money.rs"
+test = false
+doc = false
