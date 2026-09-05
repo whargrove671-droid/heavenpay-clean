@@ -39,6 +39,7 @@ if command -v cargo-fuzz &>/dev/null; then
 else
     echo "--> Running static fuzz target compilation & boundary check..."
     cd "$PROJECT_ROOT/backend"
+    export CARGO_TARGET_DIR="$PROJECT_ROOT/backend/target"
     cargo check --manifest-path "$FUZZ_DIR/Cargo.toml" || {
         echo "❌ Fuzz targets failed compilation check!"
         exit 1
