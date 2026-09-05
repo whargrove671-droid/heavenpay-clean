@@ -64,7 +64,7 @@ rand = "0.10"
 base64 = "0.22"
 sha2 = "0.10"
 hex = "0.4"
-k256 = { version = "0.13", features = ["arithmetic", "hash2curve", "serde"] }
+k256 = { version = "0.13", features = ["arithmetic", "hash2curve", "serde", "ecdsa"] }
 subtle = "2"
 
 # Testing / Property tests

@@ -35,6 +35,12 @@ pub struct ApprovalSignature {
     pub request_id: ApprovalRequestId,
     pub admin_id: Uuid,
     pub signed_at: chrono::DateTime<chrono::Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_hex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_key_hex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +76,21 @@ impl ApprovalRequest {
             created_at: now,
             expires_at: now + chrono::Duration::hours(ttl_hours),
         }
+    }
+
+    /// Compute the deterministic canonical SHA-256 digest of this approval request.
+    /// Message format: `havenpay:treasury:v1:{request_id}:{action_type}:{payload_sha256}:{expires_at_timestamp}`
+    pub fn canonical_digest(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let payload_bytes = serde_json::to_vec(&self.payload_json).unwrap_or_default();
+        let payload_hash = hex::encode(Sha256::digest(&payload_bytes));
+        let canonical_str = format!(
+            "havenpay:treasury:v1:{}:{}:{}:{}",
+            self.id.0, self.action_type, payload_hash, self.expires_at.timestamp()
+        );
+        let mut hasher = Sha256::new();
+        hasher.update(canonical_str.as_bytes());
+        hasher.finalize().into()
     }
 }
 
