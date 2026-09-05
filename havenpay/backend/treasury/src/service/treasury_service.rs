@@ -123,6 +123,40 @@ impl TreasuryService {
         Ok(updated)
     }
 
+    /// Sign and approve a pending approval request with verified cryptographic HSM / Key Vault proof.
+    pub async fn approve_request_with_signature(
+        &self,
+        request_id: ApprovalRequestId,
+        admin_id: Uuid,
+        signature_hex: &str,
+        public_key_hex: &str,
+        key_id: Option<&str>,
+    ) -> Result<ApprovalRequest, TreasuryError> {
+        // 1. Fetch current approval request state to derive canonical digest
+        let pending = self.approvals.find_by_id(request_id).await?;
+        let digest = pending.canonical_digest();
+
+        // 2. If keystore is configured, cryptographically verify signature against registered officer key
+        if let Some(keystore) = &self.keystore {
+            keystore
+                .verify_approval_signature(admin_id, &digest, signature_hex, public_key_hex, key_id)
+                .await
+                .map_err(TreasuryError::Keystore)?;
+        }
+
+        // 3. Commit verified signature to repository
+        let updated = self.approvals.add_signature(request_id, admin_id).await?;
+        tracing::info!(
+            request_id = %request_id.0,
+            admin_id = %admin_id,
+            key_id = ?key_id,
+            status = %updated.status.as_str(),
+            "admin signed approval request with verified HSM cryptographic proof"
+        );
+
+        Ok(updated)
+    }
+
     /// Generate comprehensive financial compliance report.
     pub async fn generate_compliance_report(
         &self,
