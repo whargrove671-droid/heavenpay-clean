@@ -73,23 +73,50 @@ impl LedgerService {
         Ok(self.accounts.list_all().await?)
     }
 
-    /// Get or look up the liability account for a specific user.
+    /// Get the liability account for a specific user.
     pub async fn get_user_account(&self, user_id: Uuid) -> Result<Account, LedgerError> {
-        let code = format!("USER_{user_id}");
+        let code = format!("2000-{}", user_id);
         match self.accounts.find_by_code(&code).await {
             Ok(account) => Ok(account),
             Err(_) => {
-                // Fallback to customer liability account ("2000")
+                // Secondary check for legacy USER_ prefix
+                let legacy_code = format!("USER_{user_id}");
                 self.accounts
-                    .find_by_code("2000")
+                    .find_by_code(&legacy_code)
                     .await
                     .map_err(|e| match e {
                         LedgerRepositoryError::NotFound => {
-                            LedgerError::AccountNotFound("2000".to_string())
+                            LedgerError::AccountNotFound(code)
                         }
                         other => LedgerError::Repository(other),
                     })
             }
+        }
+    }
+
+    /// Get or atomically create the liability account for a specific user.
+    pub async fn get_or_create_user_account(&self, user_id: Uuid) -> Result<Account, LedgerError> {
+        let code = format!("2000-{}", user_id);
+        match self.accounts.find_by_code(&code).await {
+            Ok(account) => Ok(account),
+            Err(LedgerRepositoryError::NotFound) => {
+                let name = format!("Customer Liability - {}", user_id);
+                match self
+                    .create_account(code.clone(), name, AccountType::Liability, "SAT".to_string())
+                    .await
+                {
+                    Ok(account) => Ok(account),
+                    Err(LedgerError::Conflict(_)) => {
+                        // Concurrent creation race: fetch existing account
+                        self.accounts.find_by_code(&code).await.map_err(|e| match e {
+                            LedgerRepositoryError::NotFound => LedgerError::AccountNotFound(code),
+                            other => LedgerError::Repository(other),
+                        })
+                    }
+                    Err(err) => Err(err),
+                }
+            }
+            Err(other) => Err(LedgerError::Repository(other)),
         }
     }
 
