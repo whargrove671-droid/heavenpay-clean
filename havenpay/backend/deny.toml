@@ -13,8 +13,6 @@ all-features = true
 # Advisories — known vulnerabilities and unmaintained crates
 # =============================================================================
 [advisories]
-# Deny crates with published security advisories.
-vulnerability = "deny"
 # Check for unmaintained crates.
 unmaintained = "all"
 # Warn for yanked crates.
@@ -26,8 +24,6 @@ unsound = "all"
 # Licences
 # =============================================================================
 [licenses]
-# Deny any licence not in the allowlist.
-unlicensed = "deny"
 # Allow OSI-approved permissive licences and common exceptions.
 allow = [
     "MIT",
@@ -40,15 +36,6 @@ allow = [
     "CC0-1.0",
     "Zlib",
     "OpenSSL",
-]
-# Deny copyleft licences that would affect our code.
-deny = [
-    "GPL-2.0",
-    "GPL-3.0",
-    "LGPL-2.0",
-    "LGPL-2.1",
-    "LGPL-3.0",
-    "AGPL-3.0",
 ]
 # Treat confidence threshold for licence detection.
 confidence-threshold = 0.8
