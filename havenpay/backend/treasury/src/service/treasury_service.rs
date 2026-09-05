@@ -373,4 +373,92 @@ mod tests {
         assert!(report.reconciliation.is_balanced);
         assert_eq!(report.pending_approvals_count, 0);
     }
+
+    #[tokio::test]
+    async fn test_approval_workflow_with_cryptographic_signatures() {
+        use crate::service::keystore::Secp256k1HsmVerifier;
+        use k256::ecdsa::{signature::Signer, SigningKey};
+        use rand::rngs::OsRng;
+
+        let (service, _, _) = build_service();
+        let hsm_verifier = Arc::new(Secp256k1HsmVerifier::new());
+        let service = service.with_keystore(hsm_verifier.clone());
+
+        let admin_id = Uuid::new_v4();
+        let signing_key = SigningKey::random(&mut OsRng);
+        let pubkey_hex = hex::encode(signing_key.verifying_key().to_sec1_bytes());
+        hsm_verifier.register_officer_key(admin_id, "hsm-treasury-01", &pubkey_hex);
+
+        let req = service
+            .submit_approval_request(
+                Uuid::new_v4(),
+                "TREASURY_TRANSFER".to_string(),
+                serde_json::json!({"amount": 50_000_000}),
+                1,
+            )
+            .await
+            .unwrap();
+
+        let digest = req.canonical_digest();
+        let sig: k256::ecdsa::Signature = signing_key.sign(&digest);
+        let sig_hex = hex::encode(sig.to_bytes());
+
+        // Approve with genuine cryptographic signature
+        let approved = service
+            .approve_request_with_signature(
+                req.id,
+                admin_id,
+                &sig_hex,
+                &pubkey_hex,
+                Some("hsm-treasury-01"),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(approved.status, ApprovalStatus::Approved);
+        assert_eq!(approved.current_approvals, 1);
+    }
+
+    #[tokio::test]
+    async fn test_approval_workflow_rejects_forged_signature() {
+        use crate::service::keystore::Secp256k1HsmVerifier;
+        use k256::ecdsa::{signature::Signer, SigningKey};
+        use rand::rngs::OsRng;
+
+        let (service, _, _) = build_service();
+        let hsm_verifier = Arc::new(Secp256k1HsmVerifier::new());
+        let service = service.with_keystore(hsm_verifier.clone());
+
+        let admin_id = Uuid::new_v4();
+        let signing_key = SigningKey::random(&mut OsRng);
+        let pubkey_hex = hex::encode(signing_key.verifying_key().to_sec1_bytes());
+        hsm_verifier.register_officer_key(admin_id, "hsm-treasury-01", &pubkey_hex);
+
+        let req = service
+            .submit_approval_request(
+                Uuid::new_v4(),
+                "POLICY_MUTATION".to_string(),
+                serde_json::json!({"new_limit": 100_000_000}),
+                1,
+            )
+            .await
+            .unwrap();
+
+        // Sign an arbitrary different payload
+        let forged_digest = [0xffu8; 32];
+        let forged_sig: k256::ecdsa::Signature = signing_key.sign(&forged_digest);
+        let forged_sig_hex = hex::encode(forged_sig.to_bytes());
+
+        let res = service
+            .approve_request_with_signature(
+                req.id,
+                admin_id,
+                &forged_sig_hex,
+                &pubkey_hex,
+                Some("hsm-treasury-01"),
+            )
+            .await;
+
+        assert!(matches!(res, Err(TreasuryError::Keystore(_))));
+    }
 }
