@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/webhooks/ping", post(handle_ping_webhook))
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct LightningWebhookPayload {
     pub event_type: String,
