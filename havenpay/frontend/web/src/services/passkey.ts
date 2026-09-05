@@ -1,3 +1,5 @@
+// Copyright (c) 2026 HavenPay Technologies Limited
+
 import { API_BASE, setAuthToken } from './api';
 
 export async function registerPasskey(username: string): Promise<{ success: boolean; message: string }> {
