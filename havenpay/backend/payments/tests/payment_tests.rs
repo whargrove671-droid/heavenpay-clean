@@ -204,3 +204,60 @@ async fn test_send_outbound_payment() {
 
     assert_eq!(payment.id, replayed.id);
 }
+
+#[tokio::test]
+async fn test_micropayment_sub_100_sats_settlement_succeeds() {
+    let provider = Arc::new(MockLightningProvider::new());
+    let invoice_repo = Arc::new(MemoryInvoiceRepo::default());
+    let payment_repo = Arc::new(MemoryPaymentRepo::default());
+
+    let service = PaymentService::new(provider, invoice_repo.clone(), payment_repo);
+
+    let user_id = Uuid::new_v4();
+    // 50 satoshis = 50,000 msat (fee is 0 sats since 50 / 100 == 0)
+    let invoice = service
+        .create_deposit_invoice(user_id, 50_000, "50 sat micropayment".to_string(), 3600)
+        .await
+        .expect("create invoice failed");
+
+    assert_eq!(invoice.amount_msat, 50_000);
+    assert_eq!(invoice.status, havenpay_payments::InvoiceStatus::Pending);
+
+    // Process settlement should succeed smoothly without zero-value fee error
+    service
+        .process_settlement(&invoice.payment_hash)
+        .await
+        .expect("micropayment settlement must succeed");
+
+    let settled = service
+        .get_invoice(&invoice.payment_hash)
+        .await
+        .expect("get invoice failed");
+    assert_eq!(settled.status, havenpay_payments::InvoiceStatus::Settled);
+}
+
+#[tokio::test]
+async fn test_reject_invalid_monetary_bounds() {
+    let provider = Arc::new(MockLightningProvider::new());
+    let invoice_repo = Arc::new(MemoryInvoiceRepo::default());
+    let payment_repo = Arc::new(MemoryPaymentRepo::default());
+
+    let service = PaymentService::new(provider, invoice_repo, payment_repo);
+    let user_id = Uuid::new_v4();
+
+    // Less than 1000 msat (0 satoshis) must be rejected
+    let res_inv = service
+        .create_deposit_invoice(user_id, 500, "zero sat invoice".to_string(), 3600)
+        .await;
+    assert!(res_inv.is_err(), "invoice < 1000 msat must be rejected");
+
+    let res_pay = service
+        .send_payment(
+            user_id,
+            "lnbc100u1p123456".to_string(),
+            500,
+            Uuid::new_v4(),
+        )
+        .await;
+    assert!(res_pay.is_err(), "payment < 1000 msat must be rejected");
+}
