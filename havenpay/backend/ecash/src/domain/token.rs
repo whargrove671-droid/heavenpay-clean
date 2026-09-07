@@ -6,6 +6,7 @@ use super::keyset::KeysetId;
 
 /// Blinded secret message sent to mint for signing (B_).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(non_snake_case)]
 pub struct BlindedMessage {
     pub amount: u64,
     pub id: KeysetId,
@@ -15,6 +16,7 @@ pub struct BlindedMessage {
 
 /// Blind signature response from mint (C_).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(non_snake_case)]
 pub struct BlindSignature {
     pub amount: u64,
     pub id: KeysetId,
@@ -24,6 +26,7 @@ pub struct BlindSignature {
 
 /// Cashu Proof presented for token redemption / melt / swap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
 pub struct Proof {
     pub amount: u64,
     pub id: KeysetId,
