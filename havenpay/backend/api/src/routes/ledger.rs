@@ -251,4 +251,3 @@ mod tests {
         assert!(req.lines.len() <= MAX_JOURNAL_ENTRY_LINES);
     }
 }
-
