@@ -55,6 +55,9 @@ pub struct JournalEntry {
 }
 
 impl JournalEntry {
+    /// Maximum number of lines permitted in a single journal entry to prevent resource exhaustion.
+    pub const MAX_LINES: usize = 1000;
+
     /// Create a new transaction after validating the fundamental double-entry invariant:
     /// `SUM(debits) == SUM(credits)` and all amounts are strictly positive.
     pub fn create(
@@ -62,8 +65,14 @@ impl JournalEntry {
         description: String,
         lines: Vec<(AccountId, EntryDirection, Money)>,
     ) -> Result<Self, String> {
-        if lines.is_empty() {
+        if lines.len() < 2 {
             return Err("journal entry must have at least 2 lines".to_string());
+        }
+        if lines.len() > Self::MAX_LINES {
+            return Err(format!(
+                "journal entry lines exceed maximum limit of {}",
+                Self::MAX_LINES
+            ));
         }
 
         let entry_id = EntryId(Uuid::new_v4());
@@ -144,6 +153,30 @@ mod tests {
         ];
 
         let entry = JournalEntry::create(Uuid::new_v4(), "Unbalanced".to_string(), lines);
+        assert!(entry.is_err());
+    }
+
+    #[test]
+    fn rejects_single_line_transaction() {
+        let acc1 = AccountId(Uuid::new_v4());
+        let lines = vec![(acc1, EntryDirection::Debit, Money::new(100))];
+
+        let entry = JournalEntry::create(Uuid::new_v4(), "Single Line".to_string(), lines);
+        assert!(entry.is_err());
+    }
+
+    #[test]
+    fn rejects_excessive_lines_transaction() {
+        let acc1 = AccountId(Uuid::new_v4());
+        let acc2 = AccountId(Uuid::new_v4());
+
+        let mut lines = Vec::new();
+        for _ in 0..501 {
+            lines.push((acc1, EntryDirection::Debit, Money::new(1)));
+            lines.push((acc2, EntryDirection::Credit, Money::new(1)));
+        }
+
+        let entry = JournalEntry::create(Uuid::new_v4(), "Too many lines".to_string(), lines);
         assert!(entry.is_err());
     }
 }
