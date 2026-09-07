@@ -51,6 +51,7 @@ The following are in scope for security reports:
 
 | Finding ID | Severity | Finding Description | Remediation Implemented | Status |
 |------------|----------|---------------------|-------------------------|--------|
+| **SEC-HIGH-05** | High | User-Scoped Idempotency Key Validation (H5) | Enforced user ownership verification on idempotency keys across middleware, payment service, and repository layers to block cross-user key reuse, race hijacking, and information leakage | ✅ RESOLVED |
 | **SEC-MED-01** | Medium | Production `.unwrap()` call in `ApiError::into_response` | Replaced with `.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)` fallback | ✅ RESOLVED |
 | **SEC-MED-02** | Medium | Mutex poisoning handling in state stores | Enforced `unwrap_or_else(|e| e.into_inner())` across all state locks | ✅ RESOLVED |
 | **SEC-MED-03** | Medium | Event replay resource exhaustion vector | Added configurable batch limits (`batch_size`), sequence cutoff bounds, and replay quota monitoring | ✅ RESOLVED |
