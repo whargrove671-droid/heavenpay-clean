@@ -19,6 +19,9 @@ use crate::{
 };
 use havenpay_ledger::{Account, AccountId, AccountType, EntryDirection, JournalEntry, Money};
 
+/// Maximum number of lines permitted in a single journal entry transaction to prevent uncontrolled allocation.
+pub const MAX_JOURNAL_ENTRY_LINES: usize = 1000;
+
 /// Build the ledger router.
 pub fn router() -> Router<AppState> {
     let admin_routes = Router::new()
@@ -122,26 +125,19 @@ async fn create_account(
     Ok((StatusCode::CREATED, Json(account)))
 }
 
-/// Maximum number of lines permitted in a single journal entry transaction to prevent uncontrolled allocation.
-pub const MAX_JOURNAL_ENTRY_LINES: usize = 1000;
-
 async fn post_journal_entry(
     _admin: RequireAdmin,
     State(state): State<AppState>,
     Json(body): Json<PostJournalEntryRequest>,
 ) -> Result<(StatusCode, Json<JournalEntry>), ApiError> {
-    if body.lines.len() < 2 {
-        return Err(ApiError::invalid_request(
-            "journal entry must have at least 2 lines",
-        ));
-    }
-    if body.lines.len() > MAX_JOURNAL_ENTRY_LINES {
+    let lines_len = body.lines.len();
+    if lines_len > MAX_JOURNAL_ENTRY_LINES {
         return Err(ApiError::invalid_request(format!(
             "journal entry cannot exceed {MAX_JOURNAL_ENTRY_LINES} lines",
         )));
     }
 
-    let mut parsed_lines = Vec::with_capacity(body.lines.len());
+    let mut parsed_lines = Vec::with_capacity(lines_len);
     for line in body.lines {
         let direction = match line.direction.as_str() {
             "debit" => EntryDirection::Debit,
