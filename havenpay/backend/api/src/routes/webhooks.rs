@@ -74,7 +74,7 @@ fn verify_webhook_signature(
     body_bytes: &[u8],
     signature_hex: &str,
 ) -> bool {
-    let mut signed_payload = Vec::with_capacity(32 + body_bytes.len());
+    let mut signed_payload = Vec::new();
     signed_payload.extend_from_slice(timestamp.to_string().as_bytes());
     signed_payload.push(b'.');
     signed_payload.extend_from_slice(body_bytes);

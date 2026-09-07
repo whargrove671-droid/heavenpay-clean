@@ -78,7 +78,7 @@ impl JournalEntry {
         let entry_id = EntryId(Uuid::new_v4());
         let mut total_debit: i64 = 0;
         let mut total_credit: i64 = 0;
-        let mut entry_lines = Vec::with_capacity(lines.len());
+        let mut entry_lines = Vec::new();
 
         for (account_id, direction, amount) in lines {
             if !amount.is_positive() {

@@ -141,7 +141,7 @@ async fn post_journal_entry(
         )));
     }
 
-    let mut parsed_lines = Vec::with_capacity(body.lines.len());
+    let mut parsed_lines = Vec::new();
     for line in body.lines {
         let direction = match line.direction.as_str() {
             "debit" => EntryDirection::Debit,
