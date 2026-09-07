@@ -35,6 +35,7 @@ pub struct AppConfig {
 
 /// Lightning Provider configuration (Bitcoin Lightning Gateway/LSP).
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
 pub struct LightningConfig {
     /// Active Lightning Provider adapter ("alby_hub", "lnbits", "voltage", "mock").
     #[serde(default = "default_lightning_provider")]
