@@ -122,11 +122,25 @@ async fn create_account(
     Ok((StatusCode::CREATED, Json(account)))
 }
 
+/// Maximum number of lines permitted in a single journal entry transaction to prevent uncontrolled allocation.
+pub const MAX_JOURNAL_ENTRY_LINES: usize = 1000;
+
 async fn post_journal_entry(
     _admin: RequireAdmin,
     State(state): State<AppState>,
     Json(body): Json<PostJournalEntryRequest>,
 ) -> Result<(StatusCode, Json<JournalEntry>), ApiError> {
+    if body.lines.len() < 2 {
+        return Err(ApiError::invalid_request(
+            "journal entry must have at least 2 lines",
+        ));
+    }
+    if body.lines.len() > MAX_JOURNAL_ENTRY_LINES {
+        return Err(ApiError::invalid_request(format!(
+            "journal entry cannot exceed {MAX_JOURNAL_ENTRY_LINES} lines",
+        )));
+    }
+
     let mut parsed_lines = Vec::with_capacity(body.lines.len());
     for line in body.lines {
         let direction = match line.direction.as_str() {
@@ -212,3 +226,33 @@ async fn run_reconciliation(
 
     Ok(Json(report))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deserializes_post_journal_entry_request() {
+        let json = r#"{
+            "idempotency_key": "a1a2a3a4-b1b2-c1c2-d1d2-d3d4d5d6d7d8",
+            "description": "test transaction",
+            "lines": [
+                {
+                    "account_id": "00000000-0000-0000-0000-000000000001",
+                    "direction": "debit",
+                    "amount_minor": 1000
+                },
+                {
+                    "account_id": "00000000-0000-0000-0000-000000000002",
+                    "direction": "credit",
+                    "amount_minor": 1000
+                }
+            ]
+        }"#;
+
+        let req: PostJournalEntryRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(req.lines.len(), 2);
+        assert!(req.lines.len() <= MAX_JOURNAL_ENTRY_LINES);
+    }
+}
+
