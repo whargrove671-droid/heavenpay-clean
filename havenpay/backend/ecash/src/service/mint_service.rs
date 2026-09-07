@@ -483,3 +483,25 @@ impl MintService {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_batch_size_limit_constant() {
+        assert_eq!(MAX_BATCH_SIZE, 1024);
+    }
+
+    #[test]
+    fn test_excessive_batch_size_display() {
+        let err = MintServiceError::ExcessiveBatchSize {
+            size: 2000,
+            max: 1024,
+        };
+        assert_eq!(
+            err.to_string(),
+            "batch size 2000 exceeds maximum allowable limit of 1024"
+        );
+    }
+}
