@@ -33,6 +33,7 @@ pub struct AppStateInner {
 
 impl AppState {
     /// Create a new `AppState`.
+    #[allow(dead_code)]
     pub fn new(
         db: PgPool,
         config: AppConfig,
