@@ -10,6 +10,7 @@ use havenpay_ecash::{
 use havenpay_payments::provider::MockLightningProvider;
 use k256::Scalar;
 use k256::elliptic_curve::rand_core::OsRng;
+use k256::elliptic_curve::Field;
 
 #[tokio::test]
 async fn test_full_mint_and_swap_lifecycle() {
