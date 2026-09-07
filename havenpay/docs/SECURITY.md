@@ -4,7 +4,7 @@
 
 If you discover a security vulnerability in HavenPay, please report it responsibly.
 
-**DO NOT** open a public GitHub issue for security vulnerabilities.
+**DO NOT** open a public GitHub issue for security vulnerabilities. Please refer to our canonical GitHub Security Policy in [`.github/SECURITY.md`](../../.github/SECURITY.md) or use [GitHub Private Vulnerability Reporting](https://github.com/havenpay/havenpay/security/advisories).
 
 ### Contact
 
