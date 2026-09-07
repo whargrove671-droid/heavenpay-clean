@@ -167,14 +167,30 @@ impl PaymentService {
                 // which violate ledger positive-amount invariants and DB check constraints.
                 let lines = if fee_sats > 0 {
                     vec![
-                        (liquidity_acc.id, EntryDirection::Debit, Money::new(amount_sats)),
-                        (liability_acc.id, EntryDirection::Credit, Money::new(user_sats)),
+                        (
+                            liquidity_acc.id,
+                            EntryDirection::Debit,
+                            Money::new(amount_sats),
+                        ),
+                        (
+                            liability_acc.id,
+                            EntryDirection::Credit,
+                            Money::new(user_sats),
+                        ),
                         (fee_acc.id, EntryDirection::Credit, Money::new(fee_sats)),
                     ]
                 } else {
                     vec![
-                        (liquidity_acc.id, EntryDirection::Debit, Money::new(amount_sats)),
-                        (liability_acc.id, EntryDirection::Credit, Money::new(amount_sats)),
+                        (
+                            liquidity_acc.id,
+                            EntryDirection::Debit,
+                            Money::new(amount_sats),
+                        ),
+                        (
+                            liability_acc.id,
+                            EntryDirection::Credit,
+                            Money::new(amount_sats),
+                        ),
                     ]
                 };
 

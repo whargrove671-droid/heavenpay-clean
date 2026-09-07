@@ -85,9 +85,7 @@ impl LedgerService {
                     .find_by_code(&legacy_code)
                     .await
                     .map_err(|e| match e {
-                        LedgerRepositoryError::NotFound => {
-                            LedgerError::AccountNotFound(code)
-                        }
+                        LedgerRepositoryError::NotFound => LedgerError::AccountNotFound(code),
                         other => LedgerError::Repository(other),
                     })
             }
@@ -102,16 +100,26 @@ impl LedgerService {
             Err(LedgerRepositoryError::NotFound) => {
                 let name = format!("Customer Liability - {}", user_id);
                 match self
-                    .create_account(code.clone(), name, AccountType::Liability, "SAT".to_string())
+                    .create_account(
+                        code.clone(),
+                        name,
+                        AccountType::Liability,
+                        "SAT".to_string(),
+                    )
                     .await
                 {
                     Ok(account) => Ok(account),
                     Err(LedgerError::Conflict(_)) => {
                         // Concurrent creation race: fetch existing account
-                        self.accounts.find_by_code(&code).await.map_err(|e| match e {
-                            LedgerRepositoryError::NotFound => LedgerError::AccountNotFound(code),
-                            other => LedgerError::Repository(other),
-                        })
+                        self.accounts
+                            .find_by_code(&code)
+                            .await
+                            .map_err(|e| match e {
+                                LedgerRepositoryError::NotFound => {
+                                    LedgerError::AccountNotFound(code)
+                                }
+                                other => LedgerError::Repository(other),
+                            })
                     }
                     Err(err) => Err(err),
                 }
@@ -289,12 +297,12 @@ mod tests {
                     .cloned()
                     .unwrap_or_else(|| Money::new(0));
                 let new_bal = match line.direction {
-                    EntryDirection::Debit => current.add(line.amount).map_err(|e| {
-                        LedgerRepositoryError::InvalidState(e.to_string())
-                    })?,
-                    EntryDirection::Credit => current.sub(line.amount).map_err(|e| {
-                        LedgerRepositoryError::InvalidState(e.to_string())
-                    })?,
+                    EntryDirection::Debit => current
+                        .add(line.amount)
+                        .map_err(|e| LedgerRepositoryError::InvalidState(e.to_string()))?,
+                    EntryDirection::Credit => current
+                        .sub(line.amount)
+                        .map_err(|e| LedgerRepositoryError::InvalidState(e.to_string()))?,
                 };
                 balances.insert(line.account_id, new_bal);
             }

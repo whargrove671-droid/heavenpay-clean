@@ -163,9 +163,7 @@ impl EntryRepository for PgEntryRepository {
             Err(LedgerRepositoryError::Conflict(_)) => {
                 // Lost the race — fetch and return the winner's entry.
                 tx.rollback().await.ok();
-                let existing = self
-                    .find_by_idempotency_key(entry.idempotency_key)
-                    .await?;
+                let existing = self.find_by_idempotency_key(entry.idempotency_key).await?;
                 Ok(existing.or(None))
             }
             Err(e) => {

@@ -326,11 +326,13 @@ async fn authenticate_finish(
         })
         .or_else(|| {
             // Fallback to first valid passkey if ID matching did not match
-            stored_creds
-                .into_iter()
-                .find_map(|c| serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok())
+            stored_creds.into_iter().find_map(|c| {
+                serde_json::from_str::<webauthn_rs::prelude::Passkey>(&c.passkey_json).ok()
+            })
         })
-        .ok_or_else(|| ApiError::invalid_request("no matching passkey credential found for user"))?;
+        .ok_or_else(|| {
+            ApiError::invalid_request("no matching passkey credential found for user")
+        })?;
 
     let result = state
         .identity()

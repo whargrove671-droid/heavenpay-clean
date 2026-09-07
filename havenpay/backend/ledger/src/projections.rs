@@ -66,28 +66,30 @@ impl BalanceProjectionStore {
 
         match event.direction {
             EntryDirection::Debit => {
-                projection.total_debit = projection
-                    .total_debit
-                    .add(event.amount)
-                    .unwrap_or_else(|_| {
-                        tracing::error!(
-                            account_id = %event.account_id,
-                            "CRITICAL: debit overflow in projection — saturating"
-                        );
-                        Money::new(i64::MAX)
-                    });
+                projection.total_debit =
+                    projection
+                        .total_debit
+                        .add(event.amount)
+                        .unwrap_or_else(|_| {
+                            tracing::error!(
+                                account_id = %event.account_id,
+                                "CRITICAL: debit overflow in projection — saturating"
+                            );
+                            Money::new(i64::MAX)
+                        });
             }
             EntryDirection::Credit => {
-                projection.total_credit = projection
-                    .total_credit
-                    .add(event.amount)
-                    .unwrap_or_else(|_| {
-                        tracing::error!(
-                            account_id = %event.account_id,
-                            "CRITICAL: credit overflow in projection — saturating"
-                        );
-                        Money::new(i64::MAX)
-                    });
+                projection.total_credit =
+                    projection
+                        .total_credit
+                        .add(event.amount)
+                        .unwrap_or_else(|_| {
+                            tracing::error!(
+                                account_id = %event.account_id,
+                                "CRITICAL: credit overflow in projection — saturating"
+                            );
+                            Money::new(i64::MAX)
+                        });
             }
         }
 

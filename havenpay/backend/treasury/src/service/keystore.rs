@@ -129,14 +129,14 @@ impl KeystoreVerifier for Secp256k1HsmVerifier {
         }
 
         // 2. Parse public key bytes (supports 33-byte compressed or 65-byte uncompressed secp256k1)
-        let pubkey_bytes = hex::decode(&clean_pubkey_hex)
-            .map_err(|e| KeystoreError::InvalidHex(e.to_string()))?;
+        let pubkey_bytes =
+            hex::decode(&clean_pubkey_hex).map_err(|e| KeystoreError::InvalidHex(e.to_string()))?;
         let verifying_key = VerifyingKey::from_sec1_bytes(&pubkey_bytes)
             .map_err(|e| KeystoreError::InvalidPublicKey(e.to_string()))?;
 
         // 3. Parse signature (supports 64-byte compact or DER format)
-        let sig_bytes = hex::decode(&clean_sig_hex)
-            .map_err(|e| KeystoreError::InvalidHex(e.to_string()))?;
+        let sig_bytes =
+            hex::decode(&clean_sig_hex).map_err(|e| KeystoreError::InvalidHex(e.to_string()))?;
         let signature = Signature::from_slice(&sig_bytes)
             .or_else(|_| Signature::from_der(&sig_bytes))
             .map_err(|e| KeystoreError::InvalidSignatureFormat(e.to_string()))?;
@@ -173,7 +173,13 @@ mod tests {
         let sig_hex = hex::encode(signature.to_bytes());
 
         let res = verifier
-            .verify_approval_signature(admin_id, &digest, &sig_hex, &pubkey_hex, Some("hsm-slot-01"))
+            .verify_approval_signature(
+                admin_id,
+                &digest,
+                &sig_hex,
+                &pubkey_hex,
+                Some("hsm-slot-01"),
+            )
             .await;
         assert!(res.is_ok(), "signature should be valid");
     }
@@ -197,7 +203,13 @@ mod tests {
 
         // Attempt to present signature for original digest
         let res = verifier
-            .verify_approval_signature(admin_id, &digest, &sig_hex, &pubkey_hex, Some("hsm-slot-01"))
+            .verify_approval_signature(
+                admin_id,
+                &digest,
+                &sig_hex,
+                &pubkey_hex,
+                Some("hsm-slot-01"),
+            )
             .await;
         assert!(matches!(res, Err(KeystoreError::VerificationFailed)));
     }

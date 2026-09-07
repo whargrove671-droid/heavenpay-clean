@@ -241,7 +241,10 @@ mod tests {
         ));
         assert_eq!(
             err.to_string(),
-            format!("conflict: idempotency key {} belongs to a different user", key)
+            format!(
+                "conflict: idempotency key {} belongs to a different user",
+                key
+            )
         );
     }
 }

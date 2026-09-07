@@ -174,7 +174,10 @@ async fn handle_lightning_webhook(
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse::<Uuid>().ok());
 
-    let sig = match headers.get("x-havenpay-signature").and_then(|v| v.to_str().ok()) {
+    let sig = match headers
+        .get("x-havenpay-signature")
+        .and_then(|v| v.to_str().ok())
+    {
         Some(s) => s,
         None => {
             return (
@@ -189,7 +192,10 @@ async fn handle_lightning_webhook(
         }
     };
 
-    let ts_str = match headers.get("x-havenpay-timestamp").and_then(|v| v.to_str().ok()) {
+    let ts_str = match headers
+        .get("x-havenpay-timestamp")
+        .and_then(|v| v.to_str().ok())
+    {
         Some(s) => s,
         None => {
             return (
@@ -227,7 +233,11 @@ async fn handle_lightning_webhook(
     // Layer 2: Temporal & Clock Sanity (|t_server - t_event| <= 300s)
     let now = chrono::Utc::now().timestamp();
     if (now - timestamp).abs() > 300 {
-        tracing::warn!(server_time = now, event_time = timestamp, "webhook timestamp drift exceeded 300s");
+        tracing::warn!(
+            server_time = now,
+            event_time = timestamp,
+            "webhook timestamp drift exceeded 300s"
+        );
         return (
             StatusCode::UNAUTHORIZED,
             Json(WebhookResponse {
@@ -342,21 +352,39 @@ mod tests {
         let sig_hex = hex::encode(hmac);
 
         // Raw hex
-        assert!(verify_webhook_signature(secret, None, timestamp, payload, &sig_hex));
+        assert!(verify_webhook_signature(
+            secret, None, timestamp, payload, &sig_hex
+        ));
 
         // Prefixed with v1=
         let prefixed = format!("v1={}", sig_hex);
-        assert!(verify_webhook_signature(secret, None, timestamp, payload, &prefixed));
+        assert!(verify_webhook_signature(
+            secret, None, timestamp, payload, &prefixed
+        ));
 
         // Prefixed with t=...,v1=...
         let stripe_style = format!("t={},v1={}", timestamp, sig_hex);
-        assert!(verify_webhook_signature(secret, None, timestamp, payload, &stripe_style));
+        assert!(verify_webhook_signature(
+            secret,
+            None,
+            timestamp,
+            payload,
+            &stripe_style
+        ));
 
         // Invalid signature
         let tampered = format!("v1={}00", sig_hex);
-        assert!(!verify_webhook_signature(secret, None, timestamp, payload, &tampered));
+        assert!(!verify_webhook_signature(
+            secret, None, timestamp, payload, &tampered
+        ));
 
         // Different payload
-        assert!(!verify_webhook_signature(secret, None, timestamp, b"different", &sig_hex));
+        assert!(!verify_webhook_signature(
+            secret,
+            None,
+            timestamp,
+            b"different",
+            &sig_hex
+        ));
     }
 }

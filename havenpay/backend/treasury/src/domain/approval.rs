@@ -86,7 +86,10 @@ impl ApprovalRequest {
         let payload_hash = hex::encode(Sha256::digest(&payload_bytes));
         let canonical_str = format!(
             "havenpay:treasury:v1:{}:{}:{}:{}",
-            self.id.0, self.action_type, payload_hash, self.expires_at.timestamp()
+            self.id.0,
+            self.action_type,
+            payload_hash,
+            self.expires_at.timestamp()
         );
         let mut hasher = Sha256::new();
         hasher.update(canonical_str.as_bytes());

@@ -228,7 +228,10 @@ async fn test_outbound_payment_idempotency_cross_user_rejection() {
         .await
         .expect("user 1 send payment should succeed");
 
-    assert_eq!(payment_1.status, havenpay_payments::PaymentStatus::Succeeded);
+    assert_eq!(
+        payment_1.status,
+        havenpay_payments::PaymentStatus::Succeeded
+    );
 
     // 2. User 2 attempts to reuse user 1's idempotency key
     let result_2 = service
@@ -299,12 +302,7 @@ async fn test_reject_invalid_monetary_bounds() {
     assert!(res_inv.is_err(), "invoice < 1000 msat must be rejected");
 
     let res_pay = service
-        .send_payment(
-            user_id,
-            "lnbc100u1p123456".to_string(),
-            500,
-            Uuid::new_v4(),
-        )
+        .send_payment(user_id, "lnbc100u1p123456".to_string(), 500, Uuid::new_v4())
         .await;
     assert!(res_pay.is_err(), "payment < 1000 msat must be rejected");
 }

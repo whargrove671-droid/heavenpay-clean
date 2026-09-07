@@ -159,7 +159,10 @@ mod tests {
         let span = cx.span();
         let span_ctx = span.span_context();
         assert!(span_ctx.is_valid());
-        assert_eq!(span_ctx.trace_id().to_string(), "4bf92f3577b34da6a3ce929d0e0e4736");
+        assert_eq!(
+            span_ctx.trace_id().to_string(),
+            "4bf92f3577b34da6a3ce929d0e0e4736"
+        );
         assert_eq!(span_ctx.span_id().to_string(), "00f067aa0ba902b7");
     }
 

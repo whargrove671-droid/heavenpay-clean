@@ -26,6 +26,7 @@ use havenpay_payments::repository::{
     invoice_repo::{InvoiceRepository, PaymentRepositoryError},
     payment_repo::PaymentRepository,
 };
+use havenpay_payments::PaymentService;
 use proptest::prelude::*;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
