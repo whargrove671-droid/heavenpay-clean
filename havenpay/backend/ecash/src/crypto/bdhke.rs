@@ -10,7 +10,7 @@
 use k256::{
     elliptic_curve::group::GroupEncoding,
     elliptic_curve::PrimeField,
-    ProjectivePoint, PublicKey, Scalar, SecretKey,
+    ProjectivePoint, PublicKey, Scalar,
 };
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -42,7 +42,7 @@ pub fn hash_to_curve(secret: &[u8]) -> Result<ProjectivePoint, CryptoError> {
             return Ok(pubkey.to_projective());
         }
 
-        hash = Sha256::digest(&hash);
+        hash = Sha256::digest(hash);
     }
 }
 
