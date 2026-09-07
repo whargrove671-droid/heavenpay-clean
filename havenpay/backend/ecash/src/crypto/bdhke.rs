@@ -114,6 +114,7 @@ mod tests {
     use super::*;
     use k256::elliptic_curve::rand_core::OsRng;
     use k256::elliptic_curve::Field;
+    use k256::SecretKey;
 
     #[test]
     fn test_bdhke_roundtrip() {

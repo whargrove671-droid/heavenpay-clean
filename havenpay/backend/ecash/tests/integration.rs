@@ -122,7 +122,7 @@ async fn test_full_mint_and_swap_lifecycle() {
         .check_state(&[input_proof[0].secret.clone()])
         .await
         .unwrap();
-    assert_eq!(state[0].1, true); // spent!
+    assert!(state[0].1); // spent!
 
     // 8. Attempting double-spend of original proof fails
     let double_spend_res = mint_service

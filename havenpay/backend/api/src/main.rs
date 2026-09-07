@@ -107,7 +107,8 @@ async fn main() -> anyhow::Result<()> {
     // Initialise active Lightning Provider adapter based on configuration.
     // Default recommended gateway provider: "alby_hub" (Tier 1 Zero-Capital Node Management).
     let lightning_provider: Arc<dyn havenpay_payments::LightningProvider> = match config.lightning.provider.as_str() {
-        "alby_hub" | "lnbits" | "voltage" | "mock" | _ => Arc::new(havenpay_payments::MockLightningProvider::new()),
+        "alby_hub" | "lnbits" | "voltage" | "mock" => Arc::new(havenpay_payments::MockLightningProvider::new()),
+        _ => Arc::new(havenpay_payments::MockLightningProvider::new()),
     };
     tracing::info!(
         provider = %config.lightning.provider,
