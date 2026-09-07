@@ -262,6 +262,13 @@ impl MintService {
         quote_id: Uuid,
         inputs: Vec<Proof>,
     ) -> Result<MeltQuote, MintServiceError> {
+        if inputs.len() > MAX_BATCH_SIZE {
+            return Err(MintServiceError::ExcessiveBatchSize {
+                size: inputs.len(),
+                max: MAX_BATCH_SIZE,
+            });
+        }
+
         let quote = self
             .melt_quotes
             .find_by_id(quote_id)
@@ -299,7 +306,7 @@ impl MintService {
                 // Roll back spent secrets on payment failure so user retains their ecash tokens
                 self.spent_secrets.unmark_spent(&secrets_to_mark).await.ok();
                 self.melt_quotes
-                    .update_state(quote_id, MeltQuoteState::Failed, None)
+                    .update_state(quote_id, MintQuoteState::Failed, None)
                     .await
                     .ok();
                 return Err(MintServiceError::LightningFailed(e.to_string()));
@@ -336,12 +343,12 @@ impl MintService {
 
         // 5. Update quote state
         self.melt_quotes
-            .update_state(quote_id, MeltQuoteState::Paid, Some(pay_res.preimage.clone()))
+            .update_state(quote_id, MintQuoteState::Paid, Some(pay_res.preimage.clone()))
             .await
             .map_err(|e| MintServiceError::Repository(e.to_string()))?;
 
         let mut updated = quote;
-        updated.state = MeltQuoteState::Paid;
+        updated.state = MintQuoteState::Paid;
         updated.payment_preimage = Some(pay_res.preimage);
 
         Ok(updated)
@@ -353,6 +360,19 @@ impl MintService {
         inputs: Vec<Proof>,
         outputs: Vec<BlindedMessage>,
     ) -> Result<Vec<BlindSignature>, MintServiceError> {
+        if inputs.len() > MAX_BATCH_SIZE {
+            return Err(MintServiceError::ExcessiveBatchSize {
+                size: inputs.len(),
+                max: MAX_BATCH_SIZE,
+            });
+        }
+        if outputs.len() > MAX_BATCH_SIZE {
+            return Err(MintServiceError::ExcessiveBatchSize {
+                size: outputs.len(),
+                max: MAX_BATCH_SIZE,
+            });
+        }
+
         let input_sum: u64 = inputs.iter().map(|p| p.amount).sum();
         let output_sum: u64 = outputs.iter().map(|b| b.amount).sum();
 
@@ -381,7 +401,7 @@ impl MintService {
             })?;
 
         // 3. Sign output blinded messages
-        let mut signatures = Vec::with_capacity(outputs.len());
+        let mut signatures = Vec::with_capacity(outputs.len().min(MAX_BATCH_SIZE));
         for msg in &outputs {
             let sk = self
                 .active_keyset
@@ -407,6 +427,13 @@ impl MintService {
 
     /// Check state of token secrets (NUT-07).
     pub async fn check_state(&self, secrets: &[String]) -> Result<Vec<(String, bool)>, MintServiceError> {
+        if secrets.len() > MAX_BATCH_SIZE {
+            return Err(MintServiceError::ExcessiveBatchSize {
+                size: secrets.len(),
+                max: MAX_BATCH_SIZE,
+            });
+        }
+
         let spent = self
             .spent_secrets
             .check_spent(secrets)
@@ -423,6 +450,13 @@ impl MintService {
 
     /// Helper to verify a batch of proofs.
     async fn verify_proofs(&self, proofs: &[Proof]) -> Result<(), MintServiceError> {
+        if proofs.len() > MAX_BATCH_SIZE {
+            return Err(MintServiceError::ExcessiveBatchSize {
+                size: proofs.len(),
+                max: MAX_BATCH_SIZE,
+            });
+        }
+
         for proof in proofs {
             let sk = self
                 .active_keyset
