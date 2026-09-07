@@ -147,7 +147,14 @@ impl MintService {
         quote_id: Uuid,
         outputs: Vec<BlindedMessage>,
     ) -> Result<Vec<BlindSignature>, MintServiceError> {
-        let mut quote = self.get_mint_quote(quote_id).await?;
+        let quote = self.get_mint_quote(quote_id).await?;
+
+        if outputs.len() > MAX_BATCH_SIZE {
+            return Err(MintServiceError::ExcessiveBatchSize {
+                size: outputs.len(),
+                max: MAX_BATCH_SIZE,
+            });
+        }
 
         if quote.state == MintQuoteState::Issued {
             return Err(MintServiceError::InvalidQuoteState(
@@ -198,7 +205,7 @@ impl MintService {
         }
 
         // Sign blinded messages
-        let mut signatures = Vec::with_capacity(outputs.len());
+        let mut signatures = Vec::with_capacity(outputs.len().min(MAX_BATCH_SIZE));
         for msg in &outputs {
             let sk = self
                 .active_keyset
