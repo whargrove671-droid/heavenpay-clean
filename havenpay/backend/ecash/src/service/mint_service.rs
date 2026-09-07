@@ -306,7 +306,7 @@ impl MintService {
                 // Roll back spent secrets on payment failure so user retains their ecash tokens
                 self.spent_secrets.unmark_spent(&secrets_to_mark).await.ok();
                 self.melt_quotes
-                    .update_state(quote_id, MintQuoteState::Failed, None)
+                    .update_state(quote_id, MeltQuoteState::Failed, None)
                     .await
                     .ok();
                 return Err(MintServiceError::LightningFailed(e.to_string()));
@@ -343,12 +343,12 @@ impl MintService {
 
         // 5. Update quote state
         self.melt_quotes
-            .update_state(quote_id, MintQuoteState::Paid, Some(pay_res.preimage.clone()))
+            .update_state(quote_id, MeltQuoteState::Paid, Some(pay_res.preimage.clone()))
             .await
             .map_err(|e| MintServiceError::Repository(e.to_string()))?;
 
         let mut updated = quote;
-        updated.state = MintQuoteState::Paid;
+        updated.state = MeltQuoteState::Paid;
         updated.payment_preimage = Some(pay_res.preimage);
 
         Ok(updated)
