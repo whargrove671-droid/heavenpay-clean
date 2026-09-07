@@ -15,6 +15,9 @@ use crate::{
 use havenpay_ledger::{EntryDirection, LedgerService, Money};
 use havenpay_payments::provider::LightningProvider;
 
+/// Maximum allowable inputs or outputs per batch to protect against uncontrolled memory allocation and DoS.
+pub const MAX_BATCH_SIZE: usize = 1024;
+
 #[derive(Debug, Error)]
 pub enum MintServiceError {
     #[error("quote not found")]
@@ -39,6 +42,8 @@ pub enum MintServiceError {
     Repository(String),
     #[error("ledger error: {0}")]
     Ledger(String),
+    #[error("batch size {size} exceeds maximum allowable limit of {max}")]
+    ExcessiveBatchSize { size: usize, max: usize },
 }
 
 #[derive(Clone)]
