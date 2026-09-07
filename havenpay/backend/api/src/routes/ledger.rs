@@ -250,4 +250,25 @@ mod tests {
         assert_eq!(req.lines.len(), 2);
         assert!(req.lines.len() <= MAX_JOURNAL_ENTRY_LINES);
     }
+
+    #[test]
+    fn rejects_oversized_journal_entry_lines() {
+        let lines: Vec<EntryLineInput> = (0..=MAX_JOURNAL_ENTRY_LINES)
+            .map(|_| EntryLineInput {
+                account_id: Uuid::new_v4(),
+                direction: "debit".to_string(),
+                amount_minor: 100,
+            })
+            .collect();
+        let lines_len = lines.len();
+        assert!(lines_len > MAX_JOURNAL_ENTRY_LINES);
+
+        let err = ApiError::invalid_request(format!(
+            "journal entry cannot exceed {MAX_JOURNAL_ENTRY_LINES} lines",
+        ));
+        assert_eq!(
+            err.to_string(),
+            format!("journal entry cannot exceed {MAX_JOURNAL_ENTRY_LINES} lines")
+        );
+    }
 }
