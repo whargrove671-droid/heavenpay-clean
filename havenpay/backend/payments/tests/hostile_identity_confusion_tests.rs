@@ -413,6 +413,70 @@ proptest! {
         })?;
     }
 
+    /// Invariant: Service-layer Cross-User Idempotency Hijack Prevention (H5):
+    /// Attempting to execute `send_payment` using an idempotency key created by a different user
+    /// MUST be rejected at the service boundary with a Conflict error, returning zero data to the attacker.
+    #[test]
+    fn property_hostile_payment_service_idempotency_key_hijack_prevention(
+        victim_amount_msat in 10_000u64..100_000u64,
+        attacker_amount_msat in 1_000u64..50_000u64,
+    ) {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let env = HostileTestEnv::new();
+            let service = PaymentService::new(
+                env.provider.clone(),
+                env.invoice_repo.clone(),
+                env.payment_repo.clone(),
+            );
+
+            let victim_id = Uuid::new_v4();
+            let attacker_id = Uuid::new_v4();
+            let shared_idempotency_key = Uuid::new_v4();
+
+            // 1. Victim legitimately executes outbound payment with idempotency key
+            let victim_res = service
+                .send_payment(
+                    victim_id,
+                    "lnbc100u1victim".to_string(),
+                    victim_amount_msat,
+                    shared_idempotency_key,
+                )
+                .await;
+            prop_assert!(victim_res.is_ok());
+
+            // 2. Attacker attempts to call send_payment with victim's idempotency key
+            let attacker_res = service
+                .send_payment(
+                    attacker_id,
+                    "lnbc100u1attacker".to_string(),
+                    attacker_amount_msat,
+                    shared_idempotency_key,
+                )
+                .await;
+
+            // Assert: Attacker attempt rejected with Conflict error
+            prop_assert!(attacker_res.is_err());
+            match attacker_res {
+                Err(havenpay_payments::service::payment_service::PaymentServiceError::Conflict(msg)) => {
+                    prop_assert!(
+                        msg.contains("belongs to a different user"),
+                        "Expected error to state key belongs to a different user, got: {}",
+                        msg
+                    );
+                }
+                other => prop_assert!(false, "Expected PaymentServiceError::Conflict, got: {:?}", other),
+            }
+
+            // Assert: Payment in repo remains strictly owned by victim
+            let stored = env.payment_repo.find_by_idempotency_key(shared_idempotency_key).await.unwrap().unwrap();
+            prop_assert_eq!(stored.user_id, victim_id);
+            prop_assert_eq!(stored.amount_msat, victim_amount_msat);
+
+            Ok(())
+        })?;
+    }
+
     /// Invariant: Numerical & Boundary Abuse — Zero Mutation Guarantee:
     /// Injecting malformed, negative, zero, or integer overflow amounts into journal entry
     /// creation MUST always be rejected at the boundary with ΔLedger == 0.

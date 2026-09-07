@@ -206,6 +206,53 @@ async fn test_send_outbound_payment() {
 }
 
 #[tokio::test]
+async fn test_outbound_payment_idempotency_cross_user_rejection() {
+    let provider = Arc::new(MockLightningProvider::new());
+    let invoice_repo = Arc::new(MemoryInvoiceRepo::default());
+    let payment_repo = Arc::new(MemoryPaymentRepo::default());
+
+    let service = PaymentService::new(provider, invoice_repo, payment_repo);
+
+    let user_1 = Uuid::new_v4();
+    let user_2 = Uuid::new_v4();
+    let idempotency_key = Uuid::new_v4();
+
+    // 1. User 1 initiates outbound payment successfully
+    let payment_1 = service
+        .send_payment(
+            user_1,
+            "lnbc100u1p123456".to_string(),
+            10_000_000,
+            idempotency_key,
+        )
+        .await
+        .expect("user 1 send payment should succeed");
+
+    assert_eq!(payment_1.status, havenpay_payments::PaymentStatus::Succeeded);
+
+    // 2. User 2 attempts to reuse user 1's idempotency key
+    let result_2 = service
+        .send_payment(
+            user_2,
+            "lnbc100u1p123456".to_string(),
+            10_000_000,
+            idempotency_key,
+        )
+        .await;
+
+    match result_2 {
+        Err(havenpay_payments::service::payment_service::PaymentServiceError::Conflict(msg)) => {
+            assert!(
+                msg.contains("belongs to a different user"),
+                "Expected conflict message to state key belongs to a different user, got: {}",
+                msg
+            );
+        }
+        other => panic!("Expected PaymentServiceError::Conflict, got: {:?}", other),
+    }
+}
+
+#[tokio::test]
 async fn test_micropayment_sub_100_sats_settlement_succeeds() {
     let provider = Arc::new(MockLightningProvider::new());
     let invoice_repo = Arc::new(MemoryInvoiceRepo::default());

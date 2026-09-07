@@ -157,7 +157,12 @@ async fn send_payment(
             body.idempotency_key,
         )
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(|e| match e {
+            havenpay_payments::service::payment_service::PaymentServiceError::Conflict(msg) => {
+                ApiError::client(havenpay_common::ErrorCode::Conflict, msg)
+            }
+            other => ApiError::internal(other),
+        })?;
 
     Ok((StatusCode::CREATED, Json(payment)))
 }

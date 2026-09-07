@@ -239,6 +239,12 @@ impl PaymentService {
             .await?;
 
         if let Some(ref existing) = existing_opt {
+            if existing.user_id != user_id {
+                return Err(PaymentServiceError::Conflict(format!(
+                    "idempotency key {} belongs to a different user",
+                    idempotency_key
+                )));
+            }
             if existing.status != crate::domain::payment::PaymentStatus::Pending {
                 return Ok(existing.clone());
             }
@@ -309,6 +315,12 @@ impl PaymentService {
                             .find_by_idempotency_key(idempotency_key)
                             .await?
                         {
+                            if ex.user_id != user_id {
+                                return Err(PaymentServiceError::Conflict(format!(
+                                    "idempotency key {} belongs to a different user",
+                                    idempotency_key
+                                )));
+                            }
                             ex
                         } else {
                             return Err(e.into());

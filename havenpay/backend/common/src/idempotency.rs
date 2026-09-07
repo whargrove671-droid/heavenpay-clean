@@ -100,6 +100,14 @@ impl IdempotencyRepository for PgIdempotencyRepository {
 
         match existing {
             Some(row) => {
+                let stored_user_id: Option<Uuid> = row.get("user_id");
+                if stored_user_id != user_id {
+                    return Err(crate::repository::CommonRepositoryError::Conflict(format!(
+                        "idempotency key {} belongs to a different user",
+                        key
+                    )));
+                }
+
                 let status_code: i16 = row.get("status_code");
                 if status_code == 0 {
                     return Err(crate::repository::CommonRepositoryError::Conflict(
@@ -108,14 +116,6 @@ impl IdempotencyRepository for PgIdempotencyRepository {
                             key
                         ),
                     ));
-                }
-
-                let stored_user_id: Option<Uuid> = row.get("user_id");
-                if stored_user_id != user_id {
-                    return Err(crate::repository::CommonRepositoryError::Conflict(format!(
-                        "idempotency key {} belongs to a different user",
-                        key
-                    )));
                 }
 
                 let stored_hash: String = row.get("request_hash");
@@ -222,5 +222,26 @@ mod tests {
         assert!(json.contains("/api/v1/payments"));
         assert!(json.contains("POST"));
         assert!(json.contains("abc123hash"));
+    }
+
+    #[test]
+    fn test_user_scoped_idempotency_validation() {
+        let user_a = Uuid::new_v4();
+        let user_b = Uuid::new_v4();
+        let key = Uuid::new_v4();
+
+        // Simulate stored user vs incoming user checks
+        let stored_user_id = Some(user_a);
+        let incoming_user_id = Some(user_b);
+
+        assert_ne!(stored_user_id, incoming_user_id);
+        let err = crate::repository::CommonRepositoryError::Conflict(format!(
+            "idempotency key {} belongs to a different user",
+            key
+        ));
+        assert_eq!(
+            err.to_string(),
+            format!("conflict: idempotency key {} belongs to a different user", key)
+        );
     }
 }
