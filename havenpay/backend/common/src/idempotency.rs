@@ -242,7 +242,7 @@ mod tests {
         assert_eq!(
             err.to_string(),
             format!(
-                "conflict: idempotency key {} belongs to a different user",
+                "unique constraint violation: idempotency key {} belongs to a different user",
                 key
             )
         );
