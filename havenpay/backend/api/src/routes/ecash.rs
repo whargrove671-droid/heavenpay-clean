@@ -54,6 +54,9 @@ impl From<MintServiceError> for ApiError {
             MintServiceError::Repository(msg) | MintServiceError::Ledger(msg) => {
                 ApiError::internal(anyhow::anyhow!("{msg}"))
             }
+            MintServiceError::ExcessiveBatchSize { size, max } => {
+                ApiError::invalid_request(format!("batch size {size} exceeds limit of {max}"))
+            }
         }
     }
 }
@@ -139,6 +142,7 @@ async fn get_keyset_keys(
 #[derive(Debug, Deserialize)]
 pub struct CreateMintQuoteRequest {
     pub amount: u64, // amount in sats
+    #[allow(dead_code)]
     pub unit: Option<String>,
 }
 
@@ -212,6 +216,7 @@ async fn mint_tokens(
 #[derive(Debug, Deserialize)]
 pub struct CreateMeltQuoteRequest {
     pub request: String, // bolt11 invoice
+    #[allow(dead_code)]
     pub unit: Option<String>,
 }
 
