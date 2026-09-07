@@ -1,12 +1,12 @@
 //! Cashu Protocol REST API endpoints (NUT-01 to NUT-07).
 
-use std::collections::BTreeMap;
 use axum::{
     extract::{Path, State},
     routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::{app_state::AppState, errors::ApiError};
@@ -37,9 +37,10 @@ impl From<MintServiceError> for ApiError {
     fn from(err: MintServiceError) -> Self {
         match err {
             MintServiceError::QuoteNotFound => ApiError::not_found("ecash quote not found"),
-            MintServiceError::DoubleSpend(secret) => {
-                ApiError::client(ErrorCode::Conflict, format!("token secret already spent: {secret}"))
-            }
+            MintServiceError::DoubleSpend(secret) => ApiError::client(
+                ErrorCode::Conflict,
+                format!("token secret already spent: {secret}"),
+            ),
             MintServiceError::InvalidSignature(secret) => {
                 ApiError::invalid_request(format!("invalid token signature for secret: {secret}"))
             }
@@ -47,10 +48,14 @@ impl From<MintServiceError> for ApiError {
                 format!("amount mismatch: expected {expected}, provided {provided}"),
             ),
             MintServiceError::InvalidKeyset(msg) => ApiError::invalid_request(msg),
-            MintServiceError::Crypto(msg) => ApiError::invalid_request(format!("crypto error: {msg}")),
+            MintServiceError::Crypto(msg) => {
+                ApiError::invalid_request(format!("crypto error: {msg}"))
+            }
             MintServiceError::InvalidQuoteState(msg) => ApiError::client(ErrorCode::Conflict, msg),
             MintServiceError::QuoteExpired => ApiError::invalid_request("ecash quote expired"),
-            MintServiceError::LightningFailed(msg) => ApiError::internal(anyhow::anyhow!("lightning error: {msg}")),
+            MintServiceError::LightningFailed(msg) => {
+                ApiError::internal(anyhow::anyhow!("lightning error: {msg}"))
+            }
             MintServiceError::Repository(msg) | MintServiceError::Ledger(msg) => {
                 ApiError::internal(anyhow::anyhow!("{msg}"))
             }
@@ -251,7 +256,9 @@ async fn get_melt_quote(
 ) -> Result<Json<CreateMeltQuoteResponse>, ApiError> {
     let service = state.ecash_service()?;
     // For mock/simplification return default pending melt quote format
-    let quote = service.create_melt_quote("lnbc...".to_string(), 3600).await?;
+    let quote = service
+        .create_melt_quote("lnbc...".to_string(), 3600)
+        .await?;
     Ok(Json(CreateMeltQuoteResponse {
         quote: quote_id.to_string(),
         amount: quote.amount_sats,
@@ -364,9 +371,7 @@ pub struct MintInfoResponse {
     pub nuts: Vec<u32>,
 }
 
-async fn get_mint_info(
-    State(state): State<AppState>,
-) -> Result<Json<MintInfoResponse>, ApiError> {
+async fn get_mint_info(State(state): State<AppState>) -> Result<Json<MintInfoResponse>, ApiError> {
     let service = state.ecash_service()?;
     let active = service.active_keyset();
 
@@ -374,7 +379,8 @@ async fn get_mint_info(
         name: "HavenPay Chaumian Ecash Mint".to_string(),
         pubkey: active.id.0.clone(),
         version: state.version().to_string(),
-        description: "Privacy-preserving Lightning remittance mint with transparent fee accounting".to_string(),
+        description: "Privacy-preserving Lightning remittance mint with transparent fee accounting"
+            .to_string(),
         nuts: vec![1, 2, 3, 4, 5, 6, 7],
     }))
 }

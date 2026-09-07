@@ -48,12 +48,7 @@ pub struct MeltQuote {
 }
 
 impl MeltQuote {
-    pub fn new(
-        amount_sats: u64,
-        fee_reserve_sats: u64,
-        bolt11: String,
-        ttl_secs: u64,
-    ) -> Self {
+    pub fn new(amount_sats: u64, fee_reserve_sats: u64, bolt11: String, ttl_secs: u64) -> Self {
         let now = Utc::now();
         let expires_at = now + chrono::Duration::seconds(ttl_secs as i64);
 

@@ -1,9 +1,9 @@
 //! Double-spend prevention repository (spent secret database).
 
-use std::collections::HashSet;
-use std::sync::Mutex;
 use async_trait::async_trait;
 use sqlx::PgPool;
+use std::collections::HashSet;
+use std::sync::Mutex;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -27,7 +27,8 @@ pub trait SpentSecretRepository: Send + Sync {
     async fn check_spent(&self, secrets: &[String]) -> Result<Vec<String>, SpentSecretError>;
 
     /// Roll back spent status for a list of secrets if payment fails.
-    async fn unmark_spent(&self, secrets: &[(String, String, u64)]) -> Result<(), SpentSecretError>;
+    async fn unmark_spent(&self, secrets: &[(String, String, u64)])
+        -> Result<(), SpentSecretError>;
 }
 
 /// PostgreSQL implementation of `SpentSecretRepository`.
@@ -81,12 +82,11 @@ impl SpentSecretRepository for PgSpentSecretRepository {
             secret: String,
         }
 
-        let record = sqlx::query_as::<_, Row>(
-            r#"SELECT secret FROM ecash_spent_secrets WHERE secret = $1"#,
-        )
-        .bind(secret)
-        .fetch_optional(&self.pool)
-        .await?;
+        let record =
+            sqlx::query_as::<_, Row>(r#"SELECT secret FROM ecash_spent_secrets WHERE secret = $1"#)
+                .bind(secret)
+                .fetch_optional(&self.pool)
+                .await?;
 
         Ok(record.is_some())
     }
@@ -114,7 +114,10 @@ impl SpentSecretRepository for PgSpentSecretRepository {
         Ok(records.into_iter().map(|r| r.secret).collect())
     }
 
-    async fn unmark_spent(&self, secrets: &[(String, String, u64)]) -> Result<(), SpentSecretError> {
+    async fn unmark_spent(
+        &self,
+        secrets: &[(String, String, u64)],
+    ) -> Result<(), SpentSecretError> {
         if secrets.is_empty() {
             return Ok(());
         }
@@ -185,7 +188,10 @@ impl SpentSecretRepository for MockSpentSecretRepository {
             .collect())
     }
 
-    async fn unmark_spent(&self, secrets: &[(String, String, u64)]) -> Result<(), SpentSecretError> {
+    async fn unmark_spent(
+        &self,
+        secrets: &[(String, String, u64)],
+    ) -> Result<(), SpentSecretError> {
         let mut guard = self.spent.lock().unwrap_or_else(|e| e.into_inner());
         for (secret, _, _) in secrets {
             guard.remove(secret);

@@ -1,9 +1,9 @@
 //! Repository interfaces and implementations for mint and melt quotes.
 
-use std::collections::HashMap;
-use std::sync::Mutex;
 use async_trait::async_trait;
 use sqlx::PgPool;
+use std::collections::HashMap;
+use std::sync::Mutex;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -21,8 +21,15 @@ pub enum QuoteRepositoryError {
 pub trait MintQuoteRepository: Send + Sync {
     async fn save(&self, quote: &MintQuote) -> Result<(), QuoteRepositoryError>;
     async fn find_by_id(&self, id: Uuid) -> Result<Option<MintQuote>, QuoteRepositoryError>;
-    async fn find_by_payment_hash(&self, payment_hash: &str) -> Result<Option<MintQuote>, QuoteRepositoryError>;
-    async fn update_state(&self, id: Uuid, state: MintQuoteState) -> Result<(), QuoteRepositoryError>;
+    async fn find_by_payment_hash(
+        &self,
+        payment_hash: &str,
+    ) -> Result<Option<MintQuote>, QuoteRepositoryError>;
+    async fn update_state(
+        &self,
+        id: Uuid,
+        state: MintQuoteState,
+    ) -> Result<(), QuoteRepositoryError>;
 }
 
 #[async_trait]
@@ -125,7 +132,10 @@ impl MintQuoteRepository for PgQuoteRepository {
         }))
     }
 
-    async fn find_by_payment_hash(&self, payment_hash: &str) -> Result<Option<MintQuote>, QuoteRepositoryError> {
+    async fn find_by_payment_hash(
+        &self,
+        payment_hash: &str,
+    ) -> Result<Option<MintQuote>, QuoteRepositoryError> {
         let rec = sqlx::query_as::<_, MintQuoteRow>(
             r#"
             SELECT id, amount_sats, fee_sats, net_sats, payment_hash, bolt11, state, created_at, expires_at
@@ -149,15 +159,17 @@ impl MintQuoteRepository for PgQuoteRepository {
         }))
     }
 
-    async fn update_state(&self, id: Uuid, state: MintQuoteState) -> Result<(), QuoteRepositoryError> {
+    async fn update_state(
+        &self,
+        id: Uuid,
+        state: MintQuoteState,
+    ) -> Result<(), QuoteRepositoryError> {
         let state_str = state.to_string();
-        sqlx::query(
-            r#"UPDATE ecash_mint_quotes SET state = $2 WHERE id = $1"#,
-        )
-        .bind(id)
-        .bind(state_str)
-        .execute(&self.pool)
-        .await?;
+        sqlx::query(r#"UPDATE ecash_mint_quotes SET state = $2 WHERE id = $1"#)
+            .bind(id)
+            .bind(state_str)
+            .execute(&self.pool)
+            .await?;
 
         Ok(())
     }
@@ -234,7 +246,6 @@ impl MeltQuoteRepository for PgQuoteRepository {
     }
 }
 
-
 /// In-memory mock quote repository for testing.
 pub struct MockQuoteRepository {
     mint_quotes: Mutex<HashMap<Uuid, MintQuote>>,
@@ -269,12 +280,22 @@ impl MintQuoteRepository for MockQuoteRepository {
         Ok(guard.get(&id).cloned())
     }
 
-    async fn find_by_payment_hash(&self, payment_hash: &str) -> Result<Option<MintQuote>, QuoteRepositoryError> {
+    async fn find_by_payment_hash(
+        &self,
+        payment_hash: &str,
+    ) -> Result<Option<MintQuote>, QuoteRepositoryError> {
         let guard = self.mint_quotes.lock().unwrap_or_else(|e| e.into_inner());
-        Ok(guard.values().find(|q| q.payment_hash == payment_hash).cloned())
+        Ok(guard
+            .values()
+            .find(|q| q.payment_hash == payment_hash)
+            .cloned())
     }
 
-    async fn update_state(&self, id: Uuid, state: MintQuoteState) -> Result<(), QuoteRepositoryError> {
+    async fn update_state(
+        &self,
+        id: Uuid,
+        state: MintQuoteState,
+    ) -> Result<(), QuoteRepositoryError> {
         let mut guard = self.mint_quotes.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(q) = guard.get_mut(&id) {
             q.state = state;

@@ -249,7 +249,9 @@ impl PaymentService {
                 .await
                 .map_err(|e| match e {
                     havenpay_ledger::LedgerError::Repository(
-                        havenpay_ledger::repository::account_repo::LedgerRepositoryError::Conflict(msg),
+                        havenpay_ledger::repository::account_repo::LedgerRepositoryError::Conflict(
+                            msg,
+                        ),
                     ) => PaymentServiceError::Conflict(msg),
                     other => PaymentServiceError::Internal(other.into()),
                 })?;

@@ -100,12 +100,10 @@ impl IdempotencyRepository for PgIdempotencyRepository {
             Some(row) => {
                 let stored_user_id: Option<Uuid> = row.get("user_id");
                 if stored_user_id != user_id {
-                    return Err(crate::repository::CommonRepositoryError::Conflict(
-                        format!(
-                            "idempotency key {} belongs to a different user",
-                            key
-                        ),
-                    ));
+                    return Err(crate::repository::CommonRepositoryError::Conflict(format!(
+                        "idempotency key {} belongs to a different user",
+                        key
+                    )));
                 }
 
                 let stored_hash: String = row.get("request_hash");

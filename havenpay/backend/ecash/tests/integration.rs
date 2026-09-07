@@ -1,6 +1,5 @@
 //! Integration test for havenpay-ecash MintService.
 
-use std::sync::Arc;
 use havenpay_ecash::{
     crypto::{blind_message, point_from_hex, point_to_hex, unblind_signature},
     domain::{BlindedMessage, MintKeyset, Proof},
@@ -8,9 +7,10 @@ use havenpay_ecash::{
     service::MintService,
 };
 use havenpay_payments::provider::MockLightningProvider;
-use k256::Scalar;
 use k256::elliptic_curve::rand_core::OsRng;
 use k256::elliptic_curve::Field;
+use k256::Scalar;
+use std::sync::Arc;
 
 #[tokio::test]
 async fn test_full_mint_and_swap_lifecycle() {
@@ -125,8 +125,6 @@ async fn test_full_mint_and_swap_lifecycle() {
     assert!(state[0].1); // spent!
 
     // 8. Attempting double-spend of original proof fails
-    let double_spend_res = mint_service
-        .swap(input_proof, vec![])
-        .await;
+    let double_spend_res = mint_service.swap(input_proof, vec![]).await;
     assert!(double_spend_res.is_err());
 }

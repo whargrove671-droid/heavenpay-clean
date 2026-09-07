@@ -351,7 +351,9 @@ impl IdentityService {
 
         if let Some(creds) = &self.credentials {
             let cred_id = hex::encode(stored_passkey.cred_id().as_ref());
-            creds.update_passkey(&cred_id, &updated_passkey_json).await?;
+            creds
+                .update_passkey(&cred_id, &updated_passkey_json)
+                .await?;
         }
 
         tracing::info!(user_id = %user_id, "passkey sign count updated cleanly");

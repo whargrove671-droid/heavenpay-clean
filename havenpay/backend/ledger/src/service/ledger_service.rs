@@ -154,12 +154,15 @@ impl LedgerService {
         }
 
         for (account_id, _, _) in &lines {
-            self.accounts.find_by_id(*account_id).await.map_err(|e| match e {
-                LedgerRepositoryError::NotFound => {
-                    LedgerError::AccountNotFound(account_id.to_string())
-                }
-                other => LedgerError::Repository(other),
-            })?;
+            self.accounts
+                .find_by_id(*account_id)
+                .await
+                .map_err(|e| match e {
+                    LedgerRepositoryError::NotFound => {
+                        LedgerError::AccountNotFound(account_id.to_string())
+                    }
+                    other => LedgerError::Repository(other),
+                })?;
         }
 
         let entry = JournalEntry::create(idempotency_key, description, lines)

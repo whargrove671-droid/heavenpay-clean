@@ -8,9 +8,8 @@
 //! 5. Mint verification: C == k * Y
 
 use k256::{
-    elliptic_curve::group::GroupEncoding,
-    elliptic_curve::PrimeField,
-    ProjectivePoint, PublicKey, Scalar,
+    elliptic_curve::group::GroupEncoding, elliptic_curve::PrimeField, ProjectivePoint, PublicKey,
+    Scalar,
 };
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -62,7 +61,11 @@ pub fn sign_blinded(b_prime: &ProjectivePoint, k: &Scalar) -> ProjectivePoint {
 
 /// Client: Unblind signature `C_` using blinding scalar `r` and mint public key `K`.
 /// Returns `C = C_ - r * K`.
-pub fn unblind_signature(c_prime: &ProjectivePoint, r: &Scalar, k_pub: &PublicKey) -> ProjectivePoint {
+pub fn unblind_signature(
+    c_prime: &ProjectivePoint,
+    r: &Scalar,
+    k_pub: &PublicKey,
+) -> ProjectivePoint {
     let r_k = k_pub.to_projective() * r;
     *c_prime - r_k
 }
@@ -87,8 +90,8 @@ pub fn point_to_hex(point: &ProjectivePoint) -> String {
 /// Helper: Decode compressed hex string to projective point.
 pub fn point_from_hex(hex_str: &str) -> Result<ProjectivePoint, CryptoError> {
     let bytes = hex::decode(hex_str).map_err(|e| CryptoError::InvalidPoint(e.to_string()))?;
-    let pubkey = PublicKey::from_sec1_bytes(&bytes)
-        .map_err(|e| CryptoError::InvalidPoint(e.to_string()))?;
+    let pubkey =
+        PublicKey::from_sec1_bytes(&bytes).map_err(|e| CryptoError::InvalidPoint(e.to_string()))?;
     Ok(pubkey.to_projective())
 }
 
@@ -101,7 +104,9 @@ pub fn scalar_to_hex(scalar: &Scalar) -> String {
 pub fn scalar_from_hex(hex_str: &str) -> Result<Scalar, CryptoError> {
     let bytes = hex::decode(hex_str).map_err(|e| CryptoError::InvalidScalar(e.to_string()))?;
     if bytes.len() != 32 {
-        return Err(CryptoError::InvalidScalar("scalar hex must be 32 bytes".to_string()));
+        return Err(CryptoError::InvalidScalar(
+            "scalar hex must be 32 bytes".to_string(),
+        ));
     }
     let mut array = [0u8; 32];
     array.copy_from_slice(&bytes);
@@ -147,4 +152,3 @@ mod tests {
         assert_eq!(c.to_bytes(), decoded_c.to_bytes());
     }
 }
-

@@ -1,10 +1,10 @@
 //! Keyset domain model (NUT-01, NUT-02).
 
-use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use k256::SecretKey;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct KeysetId(pub String);
@@ -35,11 +35,7 @@ pub struct MintKeyset {
 
 impl MintKeyset {
     /// Derive a keyset from master seed and list of supported denominations (in sats).
-    pub fn derive_from_seed(
-        seed: &[u8],
-        unit: &str,
-        denominations: &[u64],
-    ) -> Self {
+    pub fn derive_from_seed(seed: &[u8], unit: &str, denominations: &[u64]) -> Self {
         let mut privkeys = BTreeMap::new();
         let mut pubkeys = BTreeMap::new();
         let mut hasher_input = Vec::new();

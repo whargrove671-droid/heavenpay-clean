@@ -7,8 +7,8 @@ use uuid::Uuid;
 use crate::{
     crypto::{point_from_hex, point_to_hex, sign_blinded, verify_proof},
     domain::{
-        BlindSignature, BlindedMessage, MeltQuote, MeltQuoteState,
-        MintKeyset, MintQuote, MintQuoteState, Proof, Keyset,
+        BlindSignature, BlindedMessage, Keyset, MeltQuote, MeltQuoteState, MintKeyset, MintQuote,
+        MintQuoteState, Proof,
     },
     repository::{MeltQuoteRepository, MintQuoteRepository, SpentSecretRepository},
 };
@@ -185,9 +185,21 @@ impl MintService {
             if let (Some(liq), Some(ecash), Some(fee)) = (liquidity_acc, ecash_acc, fee_acc) {
                 let idempotency_key = Uuid::new_v5(&Uuid::NAMESPACE_OID, quote_id.as_bytes());
                 let lines = vec![
-                    (liq.id, EntryDirection::Debit, Money::new(quote.amount_sats as i64)),
-                    (ecash.id, EntryDirection::Credit, Money::new(quote.net_sats as i64)),
-                    (fee.id, EntryDirection::Credit, Money::new(quote.fee_sats as i64)),
+                    (
+                        liq.id,
+                        EntryDirection::Debit,
+                        Money::new(quote.amount_sats as i64),
+                    ),
+                    (
+                        ecash.id,
+                        EntryDirection::Credit,
+                        Money::new(quote.net_sats as i64),
+                    ),
+                    (
+                        fee.id,
+                        EntryDirection::Credit,
+                        Money::new(quote.fee_sats as i64),
+                    ),
                 ];
 
                 if let Err(e) = ledger
@@ -207,13 +219,12 @@ impl MintService {
         // Sign blinded messages
         let mut signatures = Vec::with_capacity(outputs.len().min(MAX_BATCH_SIZE));
         for msg in &outputs {
-            let sk = self
-                .active_keyset
-                .get_privkey(msg.amount)
-                .ok_or_else(|| MintServiceError::InvalidKeyset(format!("no key for amount {}", msg.amount)))?;
+            let sk = self.active_keyset.get_privkey(msg.amount).ok_or_else(|| {
+                MintServiceError::InvalidKeyset(format!("no key for amount {}", msg.amount))
+            })?;
 
-            let b_prime = point_from_hex(&msg.B_)
-                .map_err(|e| MintServiceError::Crypto(e.to_string()))?;
+            let b_prime =
+                point_from_hex(&msg.B_).map_err(|e| MintServiceError::Crypto(e.to_string()))?;
 
             let k_scalar = *sk.to_nonzero_scalar();
             let c_prime = sign_blinded(&b_prime, &k_scalar);
@@ -295,7 +306,9 @@ impl MintService {
             .mark_spent(&secrets_to_mark)
             .await
             .map_err(|e| match e {
-                crate::repository::SpentSecretError::AlreadySpent(s) => MintServiceError::DoubleSpend(s),
+                crate::repository::SpentSecretError::AlreadySpent(s) => {
+                    MintServiceError::DoubleSpend(s)
+                }
                 other => MintServiceError::Repository(other.to_string()),
             })?;
 
@@ -323,8 +336,16 @@ impl MintService {
                 if let (Some(liq), Some(ecash)) = (liquidity_acc, ecash_acc) {
                     let idempotency_key = Uuid::new_v5(&Uuid::NAMESPACE_OID, quote_id.as_bytes());
                     let lines = vec![
-                        (ecash.id, EntryDirection::Debit, Money::new(total_burned as i64)),
-                        (liq.id, EntryDirection::Credit, Money::new(total_burned as i64)),
+                        (
+                            ecash.id,
+                            EntryDirection::Debit,
+                            Money::new(total_burned as i64),
+                        ),
+                        (
+                            liq.id,
+                            EntryDirection::Credit,
+                            Money::new(total_burned as i64),
+                        ),
                     ];
 
                     if let Err(e) = ledger
@@ -343,7 +364,11 @@ impl MintService {
 
         // 5. Update quote state
         self.melt_quotes
-            .update_state(quote_id, MeltQuoteState::Paid, Some(pay_res.preimage.clone()))
+            .update_state(
+                quote_id,
+                MeltQuoteState::Paid,
+                Some(pay_res.preimage.clone()),
+            )
             .await
             .map_err(|e| MintServiceError::Repository(e.to_string()))?;
 
@@ -396,20 +421,21 @@ impl MintService {
             .mark_spent(&secrets_to_mark)
             .await
             .map_err(|e| match e {
-                crate::repository::SpentSecretError::AlreadySpent(s) => MintServiceError::DoubleSpend(s),
+                crate::repository::SpentSecretError::AlreadySpent(s) => {
+                    MintServiceError::DoubleSpend(s)
+                }
                 other => MintServiceError::Repository(other.to_string()),
             })?;
 
         // 3. Sign output blinded messages
         let mut signatures = Vec::with_capacity(outputs.len().min(MAX_BATCH_SIZE));
         for msg in &outputs {
-            let sk = self
-                .active_keyset
-                .get_privkey(msg.amount)
-                .ok_or_else(|| MintServiceError::InvalidKeyset(format!("no key for amount {}", msg.amount)))?;
+            let sk = self.active_keyset.get_privkey(msg.amount).ok_or_else(|| {
+                MintServiceError::InvalidKeyset(format!("no key for amount {}", msg.amount))
+            })?;
 
-            let b_prime = point_from_hex(&msg.B_)
-                .map_err(|e| MintServiceError::Crypto(e.to_string()))?;
+            let b_prime =
+                point_from_hex(&msg.B_).map_err(|e| MintServiceError::Crypto(e.to_string()))?;
 
             let k_scalar = *sk.to_nonzero_scalar();
             let c_prime = sign_blinded(&b_prime, &k_scalar);
@@ -426,7 +452,10 @@ impl MintService {
     }
 
     /// Check state of token secrets (NUT-07).
-    pub async fn check_state(&self, secrets: &[String]) -> Result<Vec<(String, bool)>, MintServiceError> {
+    pub async fn check_state(
+        &self,
+        secrets: &[String],
+    ) -> Result<Vec<(String, bool)>, MintServiceError> {
         if secrets.len() > MAX_BATCH_SIZE {
             return Err(MintServiceError::ExcessiveBatchSize {
                 size: secrets.len(),
@@ -461,10 +490,12 @@ impl MintService {
             let sk = self
                 .active_keyset
                 .get_privkey(proof.amount)
-                .ok_or_else(|| MintServiceError::InvalidKeyset(format!("invalid amount {}", proof.amount)))?;
+                .ok_or_else(|| {
+                    MintServiceError::InvalidKeyset(format!("invalid amount {}", proof.amount))
+                })?;
 
-            let c_point = point_from_hex(&proof.C)
-                .map_err(|e| MintServiceError::Crypto(e.to_string()))?;
+            let c_point =
+                point_from_hex(&proof.C).map_err(|e| MintServiceError::Crypto(e.to_string()))?;
 
             let k_scalar = *sk.to_nonzero_scalar();
             if !verify_proof(proof.secret.as_bytes(), &c_point, &k_scalar) {

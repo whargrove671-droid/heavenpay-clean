@@ -161,9 +161,10 @@ impl AppState {
 
     /// Returns a reference to the ecash mint service.
     pub fn ecash_service(&self) -> Result<&havenpay_ecash::MintService, crate::errors::ApiError> {
-        self.inner
-            .ecash
-            .as_ref()
-            .ok_or_else(|| crate::errors::ApiError::service_unavailable("ecash mint service unavailable".to_string()))
+        self.inner.ecash.as_ref().ok_or_else(|| {
+            crate::errors::ApiError::service_unavailable(
+                "ecash mint service unavailable".to_string(),
+            )
+        })
     }
 }

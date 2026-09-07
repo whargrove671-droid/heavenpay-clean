@@ -8,4 +8,6 @@ pub mod token;
 pub use keyset::{Keyset, KeysetId, MintKeyset};
 pub use melt_quote::{MeltQuote, MeltQuoteState};
 pub use mint_quote::{MintQuote, MintQuoteState};
-pub use token::{split_into_denominations, BlindSignature, BlindedMessage, Proof, TokenEntry, TokenV3};
+pub use token::{
+    split_into_denominations, BlindSignature, BlindedMessage, Proof, TokenEntry, TokenV3,
+};
