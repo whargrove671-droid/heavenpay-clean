@@ -39,6 +39,7 @@ HavenPay is built on a zero-trust, passwordless security model designed for sove
 | Threat Vector | Severity | Implemented Mitigation | Verification Method |
 | :--- | :---: | :--- | :--- |
 | **Double Payout / Replay Attacks** | High | **Idempotency Key Enforcement:** Outbound payments require a unique `idempotency_key` constraint. Replayed requests return existing `Payment` records without double-execution. | Payment service integration tests |
+| **Cross-User Idempotency Hijacking (H5)** | High | **User-Scoped Idempotency Key Validation:** Idempotency keys are strictly bound to authenticated user identities. Replay attempts using an idempotency key created by a different user are rejected with `409 Conflict`, preventing cross-account key hijacking and transaction data exposure. | `hostile_identity_confusion_tests.rs` & `payment_tests.rs` |
 | **Invoice Amount Manipulation** | High | **Provider Payment Hash Validation:** Deposit invoices validate payment hashes directly against node response data. | Lightning provider mock tests |
 | **Hidden Platform Fees** | Medium | **Transparent 1% Fee Audit Trail:** All fee calculations ($100\text{ bps}$) are explicitly logged and posted as separate credit legs to account `#4000`. | Settlement ledger unit tests |
 
