@@ -60,7 +60,7 @@ impl JournalEntry {
         description: String,
         lines: Vec<(AccountId, EntryDirection, Money)>,
     ) -> Result<Self, String> {
-        if lines.is_empty() {
+        if lines.len() < 2 {
             return Err("journal entry must have at least 2 lines".to_string());
         }
 
