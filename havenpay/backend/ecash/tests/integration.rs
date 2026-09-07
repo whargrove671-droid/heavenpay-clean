@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use havenpay_ecash::{
-    crypto::{blind_message, point_from_hex, point_to_hex, unblind_signature, verify_proof},
+    crypto::{blind_message, point_from_hex, point_to_hex, unblind_signature},
     domain::{BlindedMessage, MintKeyset, Proof},
     repository::{MockQuoteRepository, MockSpentSecretRepository},
     service::MintService,
