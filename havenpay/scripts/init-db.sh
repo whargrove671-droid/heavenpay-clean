@@ -21,11 +21,13 @@ if [ -f "$PROJECT_ROOT/.env" ]; then
     set +a
 fi
 
-# Resolve database URL
+# Resolve database URL & Lightning Provider recommendation
 DATABASE_URL="${HAVENPAY__DATABASE__URL:-postgres://havenpay:havenpay_dev@localhost:5432/havenpay}"
-export DATABASE_URL
+LIGHTNING_PROVIDER="${HAVENPAY__LIGHTNING__PROVIDER:-${LIGHTNING_PROVIDER:-alby_hub}}"
+export DATABASE_URL LIGHTNING_PROVIDER
 
 echo "Database URL: ${DATABASE_URL%%@*}@***"  # Log without password
+echo "⚡ Lightning Provider: ${LIGHTNING_PROVIDER} (Recommended: Alby Hub Gateway / Tier 1 Zero-Capital Node)"
 
 # Install sqlx-cli if not present
 if ! command -v sqlx &>/dev/null; then

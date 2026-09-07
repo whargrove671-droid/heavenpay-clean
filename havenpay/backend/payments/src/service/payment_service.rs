@@ -201,6 +201,12 @@ impl PaymentService {
             .find_by_idempotency_key(idempotency_key)
             .await?
         {
+            if existing.user_id != user_id {
+                return Err(PaymentServiceError::Conflict(format!(
+                    "idempotency key {} belongs to a different user",
+                    idempotency_key
+                )));
+            }
             return Ok(existing);
         }
 
@@ -216,40 +222,37 @@ impl PaymentService {
                 .await
                 .map_err(|e| PaymentServiceError::Internal(e.into()))?;
             let user_code = format!("2000-{}", user_id);
-            let liab_acc = accounts.iter().find(|a| a.code == user_code)
-                .ok_or_else(|| PaymentServiceError::Conflict(
-                    format!("no liability account found for user {user_id}; create account {user_code} first"),
-                ))?;
+            let liab_acc = accounts
+                .iter()
+                .find(|a| a.code == user_code)
+                .ok_or_else(|| PaymentServiceError::Conflict(format!(
+                    "no liability account found for user {user_id}; create account {user_code} first",
+                )))?;
             let liq_acc = accounts.iter().find(|a| a.code == "1000").ok_or_else(|| {
                 PaymentServiceError::Internal(anyhow::anyhow!("liquidity account 1000 not found"))
             })?;
 
-            // Check balance before attempting the debit.
-            let current_balance = ledger
-                .get_account_balance(liab_acc.id)
-                .await
-                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
-            if current_balance.amount_minor < req_sats {
-                return Err(PaymentServiceError::Conflict(format!(
-                    "insufficient balance: available {}, required {}",
-                    current_balance.amount_minor, req_sats
-                )));
-            }
-
-            // Post the debit entry (reserve funds).
+            // Post the debit entry with an atomic balance check (FOR UPDATE row lock in DB transaction)
             let reserve_idem = Uuid::new_v5(&idempotency_key, b"outbound_reserve");
             let lines = vec![
                 (liab_acc.id, EntryDirection::Debit, Money::new(req_sats)),
                 (liq_acc.id, EntryDirection::Credit, Money::new(req_sats)),
             ];
             ledger
-                .post_transaction(
+                .post_transaction_with_balance_check(
                     reserve_idem,
                     format!("Reserve for outbound payment {}", idempotency_key),
                     lines,
+                    liab_acc.id,
+                    req_sats,
                 )
                 .await
-                .map_err(|e| PaymentServiceError::Internal(e.into()))?;
+                .map_err(|e| match e {
+                    havenpay_ledger::LedgerError::Repository(
+                        havenpay_ledger::repository::account_repo::LedgerRepositoryError::Conflict(msg),
+                    ) => PaymentServiceError::Conflict(msg),
+                    other => PaymentServiceError::Internal(other.into()),
+                })?;
 
             Some((liab_acc.id, liq_acc.id))
         } else {
@@ -268,7 +271,15 @@ impl PaymentService {
                         .find_by_idempotency_key(idempotency_key)
                         .await?
                     {
+                        if existing.user_id != user_id {
+                            return Err(PaymentServiceError::Conflict(format!(
+                                "idempotency key {} belongs to a different user",
+                                idempotency_key
+                            )));
+                        }
                         return Ok(existing);
+                    } else {
+                        return Err(e.into());
                     }
                 }
                 other => return Err(other.into()),

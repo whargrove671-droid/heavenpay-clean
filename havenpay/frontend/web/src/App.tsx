@@ -44,10 +44,8 @@ export const App: React.FC = () => {
 
       const accs = await fetchAccounts();
       setAccounts(accs);
-    } catch (_err) {
-      if (typeof process !== 'undefined' && process.env.NODE_ENV !== 'production') {
-        // Redacted in production
-      }
+    } catch {
+      // Initial data is optional until the user has authenticated.
     }
   };
 

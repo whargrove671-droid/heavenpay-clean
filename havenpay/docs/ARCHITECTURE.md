@@ -51,11 +51,13 @@
 | **Ledger** | Double-entry accounting, reconciliation | Journal entries, accounts |
 | **Payments** | Lightning invoices, settlement lifecycle | Payment records |
 | **Treasury** | Fee calculation, treasury accounting | Fee entries, treasury accounts |
+| **Ecash** | Chaumian ecash mint, blind signatures, double-spend prevention | Keysets, mint/melt quotes, spent secrets |
 | **Common** | Shared types, error codes | None (library) |
 
 ## Security Model
 
 - Passkey-first WebAuthn identity (implemented — see [IDENTITY.md](IDENTITY.md))
+- Chaumian Ecash Mint for Tornado-Cash level transaction privacy (see [ECASH.md](ECASH.md))
 - Pseudonymous accounts — no email or phone collected
 - Server-side sessions with expiration and revocation
 - Bearer tokens hashed at rest (SHA-256); raw token never stored
@@ -74,8 +76,9 @@ For detailed architectural rationale and technical decisions, consult our ADR su
 - [ADR 0004: HTTP Idempotency Middleware & Request Signatures](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0004-idempotency-middleware.md)
 - [ADR 0005: Application Service Layer Architecture](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0005-application-service-layer.md)
 - [ADR 0006: Dedicated Platform Verification Suite & Test Hierarchy](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0006-platform-verification-suite.md)
+- [ADR 0007: Chaumian Ecash Mint Architecture for Layer 2 Privacy](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/architecture/adr/0007-ecash-mint-architecture.md)
 
-See [VERIFICATION.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/VERIFICATION.md) for details on executing platform consistency verification suites, and [ENGINEERING_SCORECARD.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/ENGINEERING_SCORECARD.md) for release quality gates and performance benchmark targets.
+See [VERIFICATION.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/VERIFICATION.md) for details on executing platform consistency verification suites, [BOOTSTRAP_LIQUIDITY_GUIDE.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/BOOTSTRAP_LIQUIDITY_GUIDE.md) for zero-capital setup strategies, and [ENGINEERING_SCORECARD.md](file:///c:/Users/Diamond/.antigravity/havenpay-architecture-package/havenpay/docs/ENGINEERING_SCORECARD.md) for release quality gates and performance benchmark targets.
 
 
 

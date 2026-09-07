@@ -1,7 +1,7 @@
 //! Role-based access control (RBAC) middleware / extractor.
 
+use async_trait::async_trait;
 use axum::{
-    async_trait,
     extract::FromRequestParts,
     http::{request::Parts, StatusCode},
     response::{IntoResponse, Response},
@@ -16,7 +16,6 @@ use havenpay_identity::domain::role::Role;
 /// Extractor to enforce Admin role requirements on handlers.
 pub struct RequireAdmin;
 
-#[async_trait]
 impl<S> FromRequestParts<S> for RequireAdmin
 where
     S: Send + Sync,

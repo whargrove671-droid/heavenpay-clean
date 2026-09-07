@@ -1,7 +1,7 @@
 //! Lightning provider trait abstraction and Mock implementation.
 
 use async_trait::async_trait;
-use rand::RngCore;
+use rand::TryRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -73,7 +73,9 @@ impl LightningProvider for MockLightningProvider {
         expiry_secs: u32,
     ) -> Result<CreateInvoiceResult, ProviderError> {
         let mut preimage_bytes = [0u8; 32];
-        rand::thread_rng().fill_bytes(&mut preimage_bytes);
+        rand::rng()
+            .try_fill_bytes(&mut preimage_bytes)
+            .map_err(|error| ProviderError::Internal(error.to_string()))?;
 
         let mut hasher = Sha256::new();
         hasher.update(preimage_bytes);
@@ -93,7 +95,9 @@ impl LightningProvider for MockLightningProvider {
 
     async fn pay_invoice(&self, bolt11: &str) -> Result<PayInvoiceResult, ProviderError> {
         let mut preimage_bytes = [0u8; 32];
-        rand::thread_rng().fill_bytes(&mut preimage_bytes);
+        rand::rng()
+            .try_fill_bytes(&mut preimage_bytes)
+            .map_err(|error| ProviderError::Internal(error.to_string()))?;
         let preimage = hex::encode(preimage_bytes);
 
         let mut hasher = Sha256::new();

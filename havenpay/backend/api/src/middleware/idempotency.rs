@@ -22,11 +22,12 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 
+use crate::app_state::AppState;
 use havenpay_common::idempotency::IdempotencyRecord;
 
 /// Axum middleware function for idempotent request handling.
 pub async fn idempotency_middleware(
-    Extension(state): Extension<crate::app_state::AppState>,
+    Extension(state): Extension<AppState>,
     request: Request<Body>,
     next: Next,
 ) -> Response<Body> {

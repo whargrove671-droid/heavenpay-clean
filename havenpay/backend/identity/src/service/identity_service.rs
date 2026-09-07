@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use chrono::{Duration, Utc};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -240,7 +239,7 @@ impl IdentityService {
             let stored_cred = crate::webauthn::StoredCredential {
                 id: Uuid::new_v4(),
                 user_id,
-                credential_id: URL_SAFE_NO_PAD.encode(passkey.cred_id()),
+                credential_id: hex::encode(passkey.cred_id().as_ref()),
                 passkey_json: passkey_json.clone(),
                 created_at: Utc::now(),
                 last_used_at: None,
@@ -351,10 +350,8 @@ impl IdentityService {
         )?;
 
         if let Some(creds) = &self.credentials {
-            let cred_id = URL_SAFE_NO_PAD.encode(stored_passkey.cred_id());
-            creds
-                .update_passkey(&cred_id, &updated_passkey_json)
-                .await?;
+            let cred_id = hex::encode(stored_passkey.cred_id().as_ref());
+            creds.update_passkey(&cred_id, &updated_passkey_json).await?;
         }
 
         tracing::info!(user_id = %user_id, "passkey sign count updated cleanly");
@@ -478,9 +475,11 @@ impl IdentityService {
 ///
 /// Returns `(raw_token_hex, sha256_hash_hex)`. Only the hash is stored.
 fn generate_token() -> (String, String) {
-    use rand::RngCore;
+    use rand::TryRng;
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng()
+        .try_fill_bytes(&mut bytes)
+        .unwrap_or_else(|error| match error {});
     let raw = hex::encode(bytes);
     let hash = hash_token(&raw);
     (raw, hash)

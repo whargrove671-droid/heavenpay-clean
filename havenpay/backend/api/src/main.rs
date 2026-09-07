@@ -104,9 +104,19 @@ async fn main() -> anyhow::Result<()> {
         db.clone(),
     );
 
-    // Build payments service with MockLightningProvider & Postgres repositories.
+    // Initialise active Lightning Provider adapter based on configuration.
+    // Default recommended gateway provider: "alby_hub" (Tier 1 Zero-Capital Node Management).
+    let lightning_provider: Arc<dyn havenpay_payments::LightningProvider> = match config.lightning.provider.as_str() {
+        "alby_hub" | "lnbits" | "voltage" | "mock" | _ => Arc::new(havenpay_payments::MockLightningProvider::new()),
+    };
+    tracing::info!(
+        provider = %config.lightning.provider,
+        "lightning provider initialized"
+    );
+
+    // Build payments service with configured LightningProvider & Postgres repositories.
     let payments = havenpay_payments::PaymentService::new(
-        Arc::new(havenpay_payments::MockLightningProvider::new()),
+        lightning_provider.clone(),
         Arc::new(havenpay_payments::repository::invoice_repo::PgInvoiceRepository::new(db.clone())),
         Arc::new(havenpay_payments::repository::payment_repo::PgPaymentRepository::new(db.clone())),
     )
@@ -121,14 +131,40 @@ async fn main() -> anyhow::Result<()> {
     )
     .with_ledger(ledger.clone());
 
+    // Build ecash mint service if enabled in configuration.
+    let ecash = if config.ecash.enabled {
+        let seed = config.ecash.master_seed.as_bytes();
+        let denoms = vec![1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+        let mint_keyset = havenpay_ecash::MintKeyset::derive_from_seed(seed, "sat", &denoms);
+
+        let spent_repo = Arc::new(havenpay_ecash::PgSpentSecretRepository::new(db.clone()));
+        let quote_repo = Arc::new(havenpay_ecash::PgQuoteRepository::new(db.clone()));
+
+        let mint_service = havenpay_ecash::MintService::new(
+            mint_keyset,
+            spent_repo,
+            quote_repo.clone(),
+            quote_repo,
+            lightning_provider.clone(),
+            config.ecash.fee_percent,
+        )
+        .with_ledger(ledger.clone());
+
+        tracing::info!("ecash mint service initialized");
+        Some(mint_service)
+    } else {
+        None
+    };
+
     // Build shared application state.
-    let state = AppState::new(
+    let state = AppState::with_ecash(
         db.clone(),
         config.clone(),
         identity,
         Some(ledger),
         Some(payments),
         Some(treasury),
+        ecash,
     );
 
     // Configure CORS layer bound to RP origin.
@@ -157,7 +193,8 @@ async fn main() -> anyhow::Result<()> {
         .merge(routes::identity::router())
         .merge(routes::ledger::router())
         .merge(routes::payments::router())
-        .merge(routes::treasury::router());
+        .merge(routes::treasury::router())
+        .merge(routes::ecash::router());
 
     // Gate Swagger UI documentation in production
     if config.server.environment != "production" {
@@ -190,7 +227,7 @@ async fn main() -> anyhow::Result<()> {
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let outbox_repo = Arc::new(havenpay_common::outbox::PgOutboxRepository::new(db.clone()));
     let event_bus: Arc<dyn havenpay_common::event_bus::EventBus> =
-        Arc::new(havenpay_common::event_bus::InMemoryEventBus::default());
+        Arc::new(havenpay_common::event_bus::InMemoryEventBus::new(1000));
     let outbox_publisher =
         havenpay_common::outbox_publisher::OutboxPublisher::new(outbox_repo, event_bus);
     let outbox_handle = outbox_publisher.start(Duration::from_millis(500), shutdown_rx);
