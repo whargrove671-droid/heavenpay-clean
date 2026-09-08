@@ -10,7 +10,7 @@ use crate::{
         invoice::{Invoice, InvoiceStatus},
         payment::Payment,
     },
-    provider::{LightningProvider, ProviderError},
+    provider::{LightningProvider, NodeInfo, ProviderError},
     repository::{
         invoice_repo::{InvoiceRepository, PaymentRepositoryError},
         payment_repo::PaymentRepository,
@@ -117,6 +117,11 @@ impl PaymentService {
         user_id: Uuid,
     ) -> Result<Vec<Payment>, PaymentServiceError> {
         Ok(self.payments.list_for_user(user_id).await?)
+    }
+
+    /// Retrieve underlying Lightning Network node information and connectivity health.
+    pub async fn get_node_info(&self) -> Result<NodeInfo, PaymentServiceError> {
+        Ok(self.provider.get_node_info().await?)
     }
 
     /// Process settlement of an inbound invoice and post financial entry to ledger.
@@ -685,5 +690,14 @@ mod tests {
             .unwrap();
 
         assert_eq!(replayed.id, pay.id);
+    }
+
+    #[tokio::test]
+    async fn test_get_node_info() {
+        let (service, _, _) = build_service();
+        let node_info = service.get_node_info().await.unwrap();
+        assert_eq!(node_info.alias, "HavenPay-MockNode");
+        assert_eq!(node_info.num_channels, 10);
+        assert_eq!(node_info.block_height, 850000);
     }
 }
