@@ -152,9 +152,7 @@ impl NetworkMetricsTracker {
             snap.status_5xx
         ));
 
-        out.push_str(
-            "# HELP havenpay_http_requests_active Current in-flight HTTP requests\n",
-        );
+        out.push_str("# HELP havenpay_http_requests_active Current in-flight HTTP requests\n");
         out.push_str("# TYPE havenpay_http_requests_active gauge\n");
         out.push_str(&format!(
             "havenpay_http_requests_active {}\n",
@@ -179,9 +177,7 @@ impl NetworkMetricsTracker {
             snap.total_bytes_received
         ));
 
-        out.push_str(
-            "# HELP havenpay_network_bytes_sent_total Egress network payload bytes\n",
-        );
+        out.push_str("# HELP havenpay_network_bytes_sent_total Egress network payload bytes\n");
         out.push_str("# TYPE havenpay_network_bytes_sent_total counter\n");
         out.push_str(&format!(
             "havenpay_network_bytes_sent_total {}\n",

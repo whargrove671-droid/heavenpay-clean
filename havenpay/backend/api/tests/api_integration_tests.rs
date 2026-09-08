@@ -388,21 +388,84 @@ async fn test_service_unavailable_and_error_variants() {
 struct DummyInvoiceRepo;
 #[async_trait::async_trait]
 impl havenpay_payments::repository::invoice_repo::InvoiceRepository for DummyInvoiceRepo {
-    async fn create(&self, _invoice: &havenpay_payments::Invoice) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
-    async fn find_by_hash(&self, _hash: &str) -> Result<havenpay_payments::Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound) }
-    async fn mark_settled(&self, _hash: &str) -> Result<havenpay_payments::Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound) }
-    async fn list_for_user(&self, _user_id: uuid::Uuid) -> Result<Vec<havenpay_payments::Invoice>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(vec![]) }
+    async fn create(
+        &self,
+        _invoice: &havenpay_payments::Invoice,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        Ok(())
+    }
+    async fn find_by_hash(
+        &self,
+        _hash: &str,
+    ) -> Result<
+        havenpay_payments::Invoice,
+        havenpay_payments::repository::invoice_repo::PaymentRepositoryError,
+    > {
+        Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
+    }
+    async fn mark_settled(
+        &self,
+        _hash: &str,
+    ) -> Result<
+        havenpay_payments::Invoice,
+        havenpay_payments::repository::invoice_repo::PaymentRepositoryError,
+    > {
+        Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound)
+    }
+    async fn list_for_user(
+        &self,
+        _user_id: uuid::Uuid,
+    ) -> Result<
+        Vec<havenpay_payments::Invoice>,
+        havenpay_payments::repository::invoice_repo::PaymentRepositoryError,
+    > {
+        Ok(vec![])
+    }
 }
 
 #[derive(Default)]
 struct DummyPaymentRepo;
 #[async_trait::async_trait]
 impl havenpay_payments::repository::payment_repo::PaymentRepository for DummyPaymentRepo {
-    async fn create(&self, _payment: &havenpay_payments::Payment) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
-    async fn find_by_idempotency_key(&self, _key: uuid::Uuid) -> Result<Option<havenpay_payments::Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(None) }
-    async fn mark_succeeded(&self, _id: havenpay_payments::PaymentId, _preimage: &str, _fee: u64) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
-    async fn mark_failed(&self, _id: havenpay_payments::PaymentId, _reason: &str) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
-    async fn list_for_user(&self, _user_id: uuid::Uuid) -> Result<Vec<havenpay_payments::Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(vec![]) }
+    async fn create(
+        &self,
+        _payment: &havenpay_payments::Payment,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        Ok(())
+    }
+    async fn find_by_idempotency_key(
+        &self,
+        _key: uuid::Uuid,
+    ) -> Result<
+        Option<havenpay_payments::Payment>,
+        havenpay_payments::repository::invoice_repo::PaymentRepositoryError,
+    > {
+        Ok(None)
+    }
+    async fn mark_succeeded(
+        &self,
+        _id: havenpay_payments::PaymentId,
+        _preimage: &str,
+        _fee: u64,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        Ok(())
+    }
+    async fn mark_failed(
+        &self,
+        _id: havenpay_payments::PaymentId,
+        _reason: &str,
+    ) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> {
+        Ok(())
+    }
+    async fn list_for_user(
+        &self,
+        _user_id: uuid::Uuid,
+    ) -> Result<
+        Vec<havenpay_payments::Payment>,
+        havenpay_payments::repository::invoice_repo::PaymentRepositoryError,
+    > {
+        Ok(vec![])
+    }
 }
 
 async fn create_test_app_state_with_payments() -> AppState {
@@ -431,7 +494,14 @@ async fn create_test_app_state_with_payments() -> AppState {
         Arc::new(DummyPaymentRepo),
     );
 
-    AppState::new(pool, config, identity_service, None, Some(payment_service), None)
+    AppState::new(
+        pool,
+        config,
+        identity_service,
+        None,
+        Some(payment_service),
+        None,
+    )
 }
 
 #[tokio::test]
@@ -460,8 +530,16 @@ async fn test_network_monitoring_endpoints_and_metrics() {
     status_res.assert_status_ok();
     let status_body: Value = status_res.json();
     assert_eq!(status_body["lightning_network"]["status"], "connected");
-    assert_eq!(status_body["lightning_network"]["alias"], "HavenPay-MockNode");
-    assert!(status_body["traffic_metrics"]["total_requests"].as_u64().unwrap() >= 1);
+    assert_eq!(
+        status_body["lightning_network"]["alias"],
+        "HavenPay-MockNode"
+    );
+    assert!(
+        status_body["traffic_metrics"]["total_requests"]
+            .as_u64()
+            .unwrap()
+            >= 1
+    );
 
     // 3. GET /v1/network/health
     let health_res = server.get("/v1/network/health").await;
@@ -488,4 +566,3 @@ async fn test_network_routes_without_payments_service() {
     let body: Value = node_res.json();
     assert_eq!(body["status"], "unavailable");
 }
-

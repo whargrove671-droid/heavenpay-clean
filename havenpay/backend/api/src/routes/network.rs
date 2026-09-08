@@ -20,10 +20,7 @@ use axum::{
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::{
-    app_state::AppState,
-    middleware::network_metrics::NetworkMetricsSnapshot,
-};
+use crate::{app_state::AppState, middleware::network_metrics::NetworkMetricsSnapshot};
 use havenpay_payments::NodeInfo;
 
 /// Build the network monitoring router.
@@ -81,7 +78,11 @@ pub async fn get_network_status(State(state): State<AppState>) -> Json<NetworkSt
 
     let pool = state.db();
     let db_status = DatabaseNetworkStatus {
-        status: if db_healthy { "connected".to_string() } else { "disconnected".to_string() },
+        status: if db_healthy {
+            "connected".to_string()
+        } else {
+            "disconnected".to_string()
+        },
         pool_size: pool.size(),
         pool_idle: pool.num_idle() as u32,
         ping_latency_ms: db_ping_ms,
@@ -244,11 +245,10 @@ async fn get_metrics(State(state): State<AppState>) -> Response {
         None
     };
 
-    let body = state.network_metrics().to_prometheus(
-        node_info.as_ref(),
-        db_ping_ms,
-        provider_ping_ms,
-    );
+    let body =
+        state
+            .network_metrics()
+            .to_prometheus(node_info.as_ref(), db_ping_ms, provider_ping_ms);
 
     let mut response = body.into_response();
     response.headers_mut().insert(
