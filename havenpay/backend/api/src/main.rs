@@ -165,6 +165,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Build the router with middleware layers.
     let mut router = health::router()
+        .merge(routes::network::router())
         .merge(routes::identity::router())
         .merge(routes::ledger::router())
         .merge(routes::payments::router())
@@ -177,6 +178,10 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let app = router
+        .layer(axum_mw::from_fn_with_state(
+            state.clone(),
+            middleware::network_metrics::network_metrics_middleware,
+        ))
         .layer(axum_mw::from_fn_with_state(
             state.clone(),
             middleware::rate_limit::rate_limit_middleware,

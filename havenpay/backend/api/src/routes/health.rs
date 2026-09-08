@@ -38,7 +38,7 @@ async fn root(State(state): State<AppState>) -> Json<RootResponse> {
     })
 }
 
-/// `GET /health` — comprehensive health including database connectivity.
+/// `GET /health` — comprehensive health including database and Lightning Network connectivity.
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
     let db_healthy = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(state.db())
@@ -49,7 +49,21 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
     let pool_size = pool.size();
     let pool_idle = pool.num_idle();
 
-    let overall = if db_healthy { "healthy" } else { "degraded" };
+    let ln_info = if let Ok(payments) = state.payments_service() {
+        payments.get_node_info().await.ok()
+    } else {
+        None
+    };
+    let ln_healthy = ln_info.is_some();
+
+    let overall = if db_healthy && ln_healthy {
+        "healthy"
+    } else if db_healthy {
+        "degraded"
+    } else {
+        "unhealthy"
+    };
+
     let status = if db_healthy {
         StatusCode::OK
     } else {
@@ -64,6 +78,16 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
                 details: Some(DatabaseDetails {
                     pool_size,
                     pool_idle: pool_idle as u32,
+                }),
+            },
+            lightning_network: ComponentHealth {
+                status: if ln_healthy { "up" } else { "down" }.to_string(),
+                details: Some(LightningDetails {
+                    provider: state.config().lightning.provider.clone(),
+                    node_id: ln_info.as_ref().map(|n| n.node_id.clone()),
+                    alias: ln_info.as_ref().map(|n| n.alias.clone()),
+                    num_channels: ln_info.as_ref().map(|n| n.num_channels),
+                    block_height: ln_info.as_ref().map(|n| n.block_height),
                 }),
             },
         },
@@ -121,20 +145,34 @@ struct HealthResponse {
 
 #[derive(Debug, Serialize)]
 struct HealthChecks {
-    database: ComponentHealth,
+    database: ComponentHealth<DatabaseDetails>,
+    lightning_network: ComponentHealth<LightningDetails>,
 }
 
 #[derive(Debug, Serialize)]
-struct ComponentHealth {
+struct ComponentHealth<T> {
     status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    details: Option<DatabaseDetails>,
+    details: Option<T>,
 }
 
 #[derive(Debug, Serialize)]
 struct DatabaseDetails {
     pool_size: u32,
     pool_idle: u32,
+}
+
+#[derive(Debug, Serialize)]
+struct LightningDetails {
+    provider: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    node_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alias: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    num_channels: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    block_height: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -186,11 +224,23 @@ mod tests {
                         pool_idle: 8,
                     }),
                 },
+                lightning_network: ComponentHealth {
+                    status: "up".to_string(),
+                    details: Some(LightningDetails {
+                        provider: "alby_hub".to_string(),
+                        node_id: Some("02mock".to_string()),
+                        alias: Some("HavenPay-Node".to_string()),
+                        num_channels: Some(10),
+                        block_height: Some(850000),
+                    }),
+                },
             },
         };
         let json = serde_json::to_string(&resp).unwrap();
         assert!(json.contains("healthy"));
         assert!(json.contains("pool_size"));
+        assert!(json.contains("lightning_network"));
+        assert!(json.contains("HavenPay-Node"));
     }
 
     #[test]
