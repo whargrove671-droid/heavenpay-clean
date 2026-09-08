@@ -50,3 +50,7 @@ tarpaulin-report.html
 release-keys/
 *.pem
 
+# AI / Prompts
+ANTI_GRAVITY_PROMPT.txt
+*ANTI_GRAVITY*
+
