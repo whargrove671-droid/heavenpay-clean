@@ -379,3 +379,113 @@ async fn test_service_unavailable_and_error_variants() {
     assert_eq!(json["error"]["code"], "SERVICE_UNAVAILABLE");
     assert_eq!(json["error"]["message"], "Database failover in progress");
 }
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Network Monitoring & Telemetry Tests
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+#[derive(Default)]
+struct DummyInvoiceRepo;
+#[async_trait::async_trait]
+impl havenpay_payments::repository::invoice_repo::InvoiceRepository for DummyInvoiceRepo {
+    async fn create(&self, _invoice: &havenpay_payments::Invoice) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
+    async fn find_by_hash(&self, _hash: &str) -> Result<havenpay_payments::Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound) }
+    async fn mark_settled(&self, _hash: &str) -> Result<havenpay_payments::Invoice, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Err(havenpay_payments::repository::invoice_repo::PaymentRepositoryError::NotFound) }
+    async fn list_for_user(&self, _user_id: uuid::Uuid) -> Result<Vec<havenpay_payments::Invoice>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(vec![]) }
+}
+
+#[derive(Default)]
+struct DummyPaymentRepo;
+#[async_trait::async_trait]
+impl havenpay_payments::repository::payment_repo::PaymentRepository for DummyPaymentRepo {
+    async fn create(&self, _payment: &havenpay_payments::Payment) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
+    async fn find_by_idempotency_key(&self, _key: uuid::Uuid) -> Result<Option<havenpay_payments::Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(None) }
+    async fn mark_succeeded(&self, _id: havenpay_payments::PaymentId, _preimage: &str, _fee: u64) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
+    async fn mark_failed(&self, _id: havenpay_payments::PaymentId, _reason: &str) -> Result<(), havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(()) }
+    async fn list_for_user(&self, _user_id: uuid::Uuid) -> Result<Vec<havenpay_payments::Payment>, havenpay_payments::repository::invoice_repo::PaymentRepositoryError> { Ok(vec![]) }
+}
+
+async fn create_test_app_state_with_payments() -> AppState {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .acquire_timeout(std::time::Duration::from_millis(100))
+        .connect_lazy("postgres://127.0.0.1:1/test_api")
+        .unwrap();
+    let config = create_test_config();
+    let rp_origin = "http://localhost:8080".parse().unwrap();
+    let webauthn = Arc::new(
+        WebAuthnManager::new(&WebAuthnConfig {
+            rp_id: "localhost".into(),
+            rp_name: "HavenPay Test".into(),
+            rp_origin,
+        })
+        .unwrap(),
+    );
+    let user_repo = Arc::new(MockUserRepo::default());
+    let device_repo = Arc::new(MockDeviceRepo);
+    let session_repo = Arc::new(MockSessionRepo::default());
+    let identity_service = IdentityService::new(user_repo, device_repo, session_repo, webauthn);
+
+    let payment_service = havenpay_payments::PaymentService::new(
+        Arc::new(havenpay_payments::MockLightningProvider::new()),
+        Arc::new(DummyInvoiceRepo),
+        Arc::new(DummyPaymentRepo),
+    );
+
+    AppState::new(pool, config, identity_service, None, Some(payment_service), None)
+}
+
+#[tokio::test]
+async fn test_network_monitoring_endpoints_and_metrics() {
+    let state = create_test_app_state_with_payments().await;
+    let app = havenpay_api::routes::network::router()
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            havenpay_api::middleware::network_metrics::network_metrics_middleware,
+        ))
+        .with_state(state);
+    let server = TestServer::new(app);
+
+    // 1. GET /v1/network/node
+    let node_res = server.get("/v1/network/node").await;
+    node_res.assert_status_ok();
+    let node_body: Value = node_res.json();
+    assert_eq!(node_body["status"], "connected");
+    assert_eq!(node_body["provider"], "mock");
+    assert_eq!(node_body["node"]["alias"], "HavenPay-MockNode");
+    assert_eq!(node_body["node"]["num_channels"], 10);
+    assert_eq!(node_body["node"]["block_height"], 850000);
+
+    // 2. GET /v1/network/status
+    let status_res = server.get("/v1/network/status").await;
+    status_res.assert_status_ok();
+    let status_body: Value = status_res.json();
+    assert_eq!(status_body["lightning_network"]["status"], "connected");
+    assert_eq!(status_body["lightning_network"]["alias"], "HavenPay-MockNode");
+    assert!(status_body["traffic_metrics"]["total_requests"].as_u64().unwrap() >= 1);
+
+    // 3. GET /v1/network/health
+    let health_res = server.get("/v1/network/health").await;
+    let health_body: Value = health_res.json();
+    assert_eq!(health_body["lightning_network"], "up");
+
+    // 4. GET /metrics (Prometheus scrapable output)
+    let metrics_res = server.get("/metrics").await;
+    metrics_res.assert_status_ok();
+    let text = metrics_res.text();
+    assert!(text.contains("havenpay_http_requests_total"));
+    assert!(text.contains("havenpay_network_node_block_height 850000"));
+    assert!(text.contains("havenpay_network_channels_active 10"));
+}
+
+#[tokio::test]
+async fn test_network_routes_without_payments_service() {
+    let state = create_test_app_state().await; // payments is None
+    let app = havenpay_api::routes::network::router().with_state(state);
+    let server = TestServer::new(app);
+
+    let node_res = server.get("/v1/network/node").await;
+    assert_eq!(node_res.status_code(), StatusCode::SERVICE_UNAVAILABLE);
+    let body: Value = node_res.json();
+    assert_eq!(body["status"], "unavailable");
+}
+
