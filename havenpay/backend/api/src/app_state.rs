@@ -30,6 +30,7 @@ pub struct AppStateInner {
     pub treasury: Option<TreasuryService>,
     pub rate_limiter: Arc<crate::middleware::rate_limit::RateLimiter>,
     pub idempotency: Arc<dyn havenpay_common::idempotency::IdempotencyRepository>,
+    pub network_metrics: Arc<crate::middleware::network_metrics::NetworkMetricsTracker>,
 }
 
 impl AppState {
@@ -49,6 +50,7 @@ impl AppState {
         let idempotency: Arc<dyn havenpay_common::idempotency::IdempotencyRepository> = Arc::new(
             havenpay_common::idempotency::PgIdempotencyRepository::new(db.clone()),
         );
+        let network_metrics = Arc::new(crate::middleware::network_metrics::NetworkMetricsTracker::new());
 
         Self {
             inner: Arc::new(AppStateInner {
@@ -60,8 +62,14 @@ impl AppState {
                 treasury,
                 rate_limiter,
                 idempotency,
+                network_metrics,
             }),
         }
+    }
+
+    /// Returns a reference to the network metrics tracker.
+    pub fn network_metrics(&self) -> &Arc<crate::middleware::network_metrics::NetworkMetricsTracker> {
+        &self.inner.network_metrics
     }
 
     /// Returns a reference to the idempotency repository.
