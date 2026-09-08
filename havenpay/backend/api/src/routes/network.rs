@@ -129,7 +129,7 @@ pub async fn get_network_status(State(state): State<AppState>) -> Json<NetworkSt
     ),
     tag = "Network"
 )]
-async fn get_network_node(State(state): State<AppState>) -> impl IntoResponse {
+pub async fn get_network_node(State(state): State<AppState>) -> impl IntoResponse {
     let provider_name = state.config().lightning.provider.clone();
 
     let payments = match state.payments_service() {
@@ -186,7 +186,7 @@ async fn get_network_node(State(state): State<AppState>) -> impl IntoResponse {
     ),
     tag = "Network"
 )]
-async fn get_network_health(State(state): State<AppState>) -> impl IntoResponse {
+pub async fn get_network_health(State(state): State<AppState>) -> impl IntoResponse {
     let db_ok = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(state.db())
         .await
