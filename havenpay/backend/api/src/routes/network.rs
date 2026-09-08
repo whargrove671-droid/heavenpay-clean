@@ -48,7 +48,7 @@ pub fn router() -> Router<AppState> {
     ),
     tag = "Network"
 )]
-async fn get_network_status(State(state): State<AppState>) -> Json<NetworkStatusResponse> {
+pub async fn get_network_status(State(state): State<AppState>) -> Json<NetworkStatusResponse> {
     // 1. Check Lightning Network node
     let (node_info, provider_ping_ms, lightning_status) = match state.payments_service() {
         Ok(payments) => {
