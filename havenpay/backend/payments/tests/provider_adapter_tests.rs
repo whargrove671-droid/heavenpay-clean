@@ -6,8 +6,8 @@
 //! configuration validation, header bindings, error mapping, and factory behaviors.
 
 use havenpay_payments::{
-    create_lightning_provider, ClnConfig, ClnRestProvider, LndConfig, LndRestProvider,
-    ProviderError,
+    create_lightning_provider, ClnConfig, ClnRestProvider, LightningProvider, LndConfig,
+    LndRestProvider, ProviderError,
 };
 
 #[test]
