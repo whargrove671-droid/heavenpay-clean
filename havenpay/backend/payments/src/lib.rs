@@ -12,6 +12,9 @@ pub use domain::{
     payment::{Payment, PaymentId, PaymentStatus},
 };
 pub use provider::{
+    cln::{ClnConfig, ClnRestProvider},
+    create_lightning_provider,
+    lnd::{LndConfig, LndRestProvider},
     CreateInvoiceResult, LightningProvider, MockLightningProvider, NodeInfo, PayInvoiceResult,
     ProviderError,
 };

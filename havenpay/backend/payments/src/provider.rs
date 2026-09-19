@@ -217,4 +217,19 @@ mod tests {
         assert_eq!(paid.preimage.len(), 64);
         assert_eq!(paid.fee_msat, 1000);
     }
+
+    #[test]
+    fn test_create_lightning_provider_factory() {
+        let mock = create_lightning_provider("mock", None, None, None);
+        assert!(mock.is_ok());
+
+        let lnd = create_lightning_provider("lnd", Some("https://127.0.0.1:8080"), Some("0123456789abcdef"), None);
+        assert!(lnd.is_ok());
+
+        let cln = create_lightning_provider("cln", Some("https://127.0.0.1:3001"), None, Some("test_rune_token"));
+        assert!(cln.is_ok());
+
+        let invalid = create_lightning_provider("unknown_provider", None, None, None);
+        assert!(invalid.is_err());
+    }
 }
