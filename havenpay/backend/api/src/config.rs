@@ -45,6 +45,12 @@ pub struct LightningConfig {
     /// Optional API key / authentication token for provider.
     #[serde(default)]
     pub api_key: Option<String>,
+    /// Optional hex-encoded macaroon for LND.
+    #[serde(default)]
+    pub macaroon: Option<String>,
+    /// Optional TLS certificate path for LND / CLN self-signed connections.
+    #[serde(default)]
+    pub tls_cert_path: Option<String>,
 }
 
 impl Default for LightningConfig {
@@ -53,6 +59,8 @@ impl Default for LightningConfig {
             provider: default_lightning_provider(),
             api_endpoint: None,
             api_key: None,
+            macaroon: None,
+            tls_cert_path: None,
         }
     }
 }
