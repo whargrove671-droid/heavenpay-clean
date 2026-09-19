@@ -116,6 +116,10 @@ export const App: React.FC = () => {
           />
         )}
 
+        {activeTab === 'network' && (
+          <NetworkDashboard />
+        )}
+
         {activeTab === 'admin' && (
           user?.role === 'admin' ? (
             <TreasuryAdmin />

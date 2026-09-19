@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-09-19
+
+### Added
+- **Production Lightning Node Adapters (`havenpay-payments`)**:
+  - Implemented `LndRestProvider` for LND nodes communicating over REST (`/v1/invoices`, `/v1/channels/transactions`, `/v1/getinfo`) with Macaroon authentication (`Grpc-Metadata-macaroon`) and base64-to-hex cryptographic decoding.
+  - Implemented `ClnRestProvider` for Core Lightning nodes over REST (`/v1/invoice`, `/v1/pay`, `/v1/getinfo`) with Rune token / Bearer header support.
+  - Added dynamic provider factory `create_lightning_provider` supporting `mock`, `lnd`, and `cln` with graceful fallback.
+  - Comprehensive adapter unit and integration test suite (`provider_adapter_tests.rs`).
+- **Network & Infrastructure Telemetry Dashboard (`havenpay-web`)**:
+  - Real-time `NetworkDashboard` with live 5-second polling, Lightning node health, channel capacity, and round-trip ping latency.
+  - PostgreSQL connection pool active/idle status and query ping latency monitoring.
+  - Gateway traffic and request throughput gauges (total requests, 2xx success rate, p50/p95 latency).
+  - Live Prometheus `/metrics` exposition inspector with text filtering and one-click copy.
+  - Cryptographic & financial architecture rail topology visualization.
+  - Integrated `Network & Telemetry` tab into client `Navbar` and `App`.
+- **API & Configuration Enhancements (`havenpay-api`)**:
+  - Expanded `LightningConfig` with `macaroon` and `tls_cert_path` configuration.
+  - Dynamically initialized `LightningProvider` based on environment/config in `main.rs`.
+  - Updated critical path test coverage report (`docs/COVERAGE_REPORT.md`).
+
 ## [1.2.0] - 2026-08-09
 
 ### Removed

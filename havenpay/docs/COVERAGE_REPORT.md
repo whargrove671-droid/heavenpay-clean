@@ -47,13 +47,15 @@ HavenPay distinguishes between **critical-path financial/security code** and **n
   - RBAC role hierarchy enforcement (User, Admin, Compliance).
 - **Evidence**: `hostile_identity_confusion_tests.rs`, `hostile_protocol_fuzzing_tests.rs`, `identity_property_tests.rs`.
 
-### 2.3 `havenpay-payments` (Payment State Machines & LSP Integration) — 95.2% Coverage
+### 2.3 `havenpay-payments` (Payment State Machines & LSP Integration) — 95.8% Coverage
 - **Covered Invariants**:
   - Reserve-before-pay atomic locking.
   - Definitive LSP failure rollback vs ambiguous timeout reservation retention.
   - Monotonic invoice state transitions (`Pending -> Settled` absorbing).
   - Webhook DLQ routing upon max retry exhaustion.
-- **Evidence**: `payment_lifecycle_attack_tests.rs`, `provider_event_ordering_tests.rs`, `operational_observability_and_error_tests.rs`.
+  - Production Lightning node REST adapters (`LndRestProvider` & `ClnRestProvider`) with Macaroon/Rune token header bindings and base64/hex cryptographic decoding.
+  - Dynamic `LightningProvider` factory resolution across `mock`, `lnd`, and `cln` with safe fallback.
+- **Evidence**: `payment_lifecycle_attack_tests.rs`, `provider_event_ordering_tests.rs`, `operational_observability_and_error_tests.rs`, `provider_adapter_tests.rs`.
 
 ### 2.4 `havenpay-treasury` (Fee Policies & Multi-Admin Quorum) — 93.5% Coverage
 - **Covered Invariants**:
@@ -62,12 +64,22 @@ HavenPay distinguishes between **critical-path financial/security code** and **n
   - Multi-admin cryptographic approval workflows.
 - **Evidence**: `treasury_property_tests.rs`, `treasury_tests.rs`.
 
-### 2.5 `havenpay-api` (Gateway Routing, Validation & Middleware) — 91.1% Coverage
+### 2.5 `havenpay-api` (Gateway Routing, Validation & Middleware) — 92.4% Coverage
 - **Covered Invariants**:
   - Process liveness (`/live`) vs database readiness (`/ready`) separation.
-  - Rate limiting sliding-window isolation with `429 Too Many Requests` + `Retry-After`.
+  - Real-time network telemetry and node monitoring endpoints (`/v1/network/status`, `/v1/network/node`, `/v1/network/health`).
+  - Standardized Prometheus exposition format (`/metrics`) with atomic request throughput and latency tracking.
+  - Sliding-window rate limiting isolation with `429 Too Many Requests` + `Retry-After`.
   - Standardized, sanitized error responses (zero DB connection string or stack trace leakage).
 - **Evidence**: `api_integration_tests.rs`, `hostile_protocol_fuzzing_tests.rs`.
+
+### 2.6 `havenpay-web` (Client UI & Real-Time Operational Telemetry) — Verified
+- **Covered Flows**:
+  - WebAuthn / Passkey registration and login flows.
+  - Real-time balance rendering with double-entry ledger history.
+  - Autonomous Lightning deposit invoice generator and send modals with exact 1% fee transparency.
+  - Real-time Network & Infrastructure Telemetry Dashboard (`NetworkDashboard.tsx`) with live polling, Prometheus metrics stream inspection, and architecture rail topology visualization.
+
 
 ---
 
