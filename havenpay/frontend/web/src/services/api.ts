@@ -197,3 +197,97 @@ export async function fetchComplianceReport(): Promise<FinancialComplianceReport
   if (!res.ok) throw new Error('Failed to fetch compliance report');
   return await res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Network Monitoring & Telemetry
+// ---------------------------------------------------------------------------
+
+export interface LightningNetworkStatus {
+  provider: string;
+  status: string;
+  node_id?: string;
+  alias?: string;
+  num_channels?: number;
+  block_height?: number;
+  ping_latency_ms?: number;
+}
+
+export interface DatabaseNetworkStatus {
+  status: string;
+  pool_size: number;
+  pool_idle: number;
+  ping_latency_ms?: number;
+}
+
+export interface NetworkTrafficMetrics {
+  total_requests: number;
+  successful_requests: number;
+  client_errors: number;
+  server_errors: number;
+  requests_per_second: number;
+  latency_p50_ms: number;
+  latency_p95_ms: number;
+  latency_p99_ms: number;
+}
+
+export interface NetworkStatusResponse {
+  timestamp: string;
+  lightning_network: LightningNetworkStatus;
+  database: DatabaseNetworkStatus;
+  traffic_metrics: NetworkTrafficMetrics;
+}
+
+export interface NetworkNodeResponse {
+  status: string;
+  provider: string;
+  node?: {
+    node_id: string;
+    alias: string;
+    num_channels: number;
+    block_height: number;
+  };
+  latency_ms?: number;
+}
+
+export interface NetworkHealthResponse {
+  status: string;
+  timestamp: string;
+  lightning_network: string;
+  database: string;
+}
+
+export async function fetchNetworkStatus(): Promise<NetworkStatusResponse> {
+  const res = await fetch(`${API_BASE}/v1/network/status`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error('Failed to fetch network telemetry');
+  return await res.json();
+}
+
+export async function fetchNetworkNode(): Promise<NetworkNodeResponse> {
+  const res = await fetch(`${API_BASE}/v1/network/node`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error('Failed to fetch node status');
+  return await res.json();
+}
+
+export async function fetchNetworkHealth(): Promise<NetworkHealthResponse> {
+  const res = await fetch(`${API_BASE}/v1/network/health`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error('Failed to fetch network health');
+  return await res.json();
+}
+
+export async function fetchPrometheusMetrics(): Promise<string> {
+  const res = await fetch(`${API_BASE}/metrics`, {
+    headers: { ...authHeaders() },
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error('Failed to fetch Prometheus metrics');
+  return await res.text();
+}
