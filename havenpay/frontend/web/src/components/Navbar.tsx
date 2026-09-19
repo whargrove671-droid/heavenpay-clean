@@ -1,13 +1,13 @@
 // Copyright (c) 2026 HavenPay Technologies Limited
 
 import React from 'react';
-import { Zap, ShieldCheck, User, LogOut, LayoutDashboard, SlidersHorizontal } from 'lucide-react';
+import { Zap, ShieldCheck, User, LogOut, LayoutDashboard, SlidersHorizontal, Activity } from 'lucide-react';
 import { UserProfile } from '../services/api';
 
 interface NavbarProps {
   user: UserProfile | null;
-  activeTab: 'wallet' | 'ledger' | 'admin';
-  setActiveTab: (tab: 'wallet' | 'ledger' | 'admin') => void;
+  activeTab: 'wallet' | 'ledger' | 'network' | 'admin';
+  setActiveTab: (tab: 'wallet' | 'ledger' | 'network' | 'admin') => void;
   onLogout: () => void;
 }
 
@@ -64,6 +64,19 @@ export const Navbar: React.FC<NavbarProps> = ({ user, activeTab, setActiveTab, o
           >
             <ShieldCheck size={18} />
             Double-Entry Ledger
+          </button>
+
+          <button
+            onClick={() => setActiveTab('network')}
+            className={`btn-secondary ${activeTab === 'network' ? 'glass-card-accent' : ''}`}
+            style={{
+              background: activeTab === 'network' ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
+              color: activeTab === 'network' ? 'var(--accent-cyan)' : 'var(--text-muted)',
+              border: activeTab === 'network' ? '1px solid var(--accent-cyan)' : '1px solid transparent'
+            }}
+          >
+            <Activity size={18} />
+            Network & Telemetry
           </button>
 
           {user?.role === 'admin' && (

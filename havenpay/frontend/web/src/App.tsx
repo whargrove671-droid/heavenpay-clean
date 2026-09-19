@@ -8,6 +8,7 @@ import { SendModal } from './components/SendModal';
 import { LedgerHistory } from './components/LedgerHistory';
 import { PasskeyAuth } from './components/PasskeyAuth';
 import { TreasuryAdmin } from './components/TreasuryAdmin';
+import { NetworkDashboard } from './components/NetworkDashboard';
 import {
   UserProfile,
   Account,
@@ -23,7 +24,7 @@ import {
 export const App: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => !!getAuthToken());
-  const [activeTab, setActiveTab] = useState<'wallet' | 'ledger' | 'admin'>('wallet');
+  const [activeTab, setActiveTab] = useState<'wallet' | 'ledger' | 'network' | 'admin'>('wallet');
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
