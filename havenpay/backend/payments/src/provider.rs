@@ -6,6 +6,13 @@ use async_trait::async_trait;
 use rand::TryRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
+
+pub mod cln;
+pub mod lnd;
+
+pub use cln::{ClnConfig, ClnRestProvider};
+pub use lnd::{LndConfig, LndRestProvider};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
@@ -123,6 +130,43 @@ impl LightningProvider for MockLightningProvider {
             num_channels: 10,
             block_height: 850000,
         })
+    }
+}
+
+/// Dynamic factory to construct a configured `LightningProvider`.
+pub fn create_lightning_provider(
+    provider_type: &str,
+    rest_url: Option<&str>,
+    macaroon: Option<&str>,
+    api_token: Option<&str>,
+) -> Result<Arc<dyn LightningProvider>, ProviderError> {
+    match provider_type.to_lowercase().as_str() {
+        "mock" => Ok(Arc::new(MockLightningProvider::new())),
+        "lnd" => {
+            let url = rest_url.unwrap_or("https://127.0.0.1:8080");
+            let config = LndConfig {
+                rest_url: url.to_string(),
+                macaroon_hex: macaroon.map(|s| s.to_string()),
+                allow_insecure_tls: true,
+                timeout_secs: 30,
+            };
+            let p = LndRestProvider::new(config)?;
+            Ok(Arc::new(p))
+        }
+        "cln" => {
+            let url = rest_url.unwrap_or("https://127.0.0.1:3001");
+            let config = ClnConfig {
+                rest_url: url.to_string(),
+                rune: api_token.or(macaroon).map(|s| s.to_string()),
+                allow_insecure_tls: true,
+                timeout_secs: 30,
+            };
+            let p = ClnRestProvider::new(config)?;
+            Ok(Arc::new(p))
+        }
+        unknown => Err(ProviderError::Internal(format!(
+            "unsupported lightning provider: '{unknown}' (valid: 'mock', 'lnd', 'cln')"
+        ))),
     }
 }
 
